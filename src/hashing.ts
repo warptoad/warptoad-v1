@@ -140,14 +140,17 @@ export function hashPublic({
         encodeAbiParameters(
             [
                 { type: "uint256[]" },
-                { type: "tuple[]", components: [{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }] },
+                {
+                    type: "tuple[]",
+                    components: [{ type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }, { type: "uint256" }],
+                },
                 { type: "uint256[]" },
                 { type: "uint256[]" },
             ],
             [
                 messageHashes,
                 unshieldingCommitments.map(function (u) {
-                    return [u.recipient, u.amount, u.asset_id] as const;
+                    return [u.recipient, u.amount, u.first_giga_index, u.last_giga_index, u.asset_id, u.wrapper_id] as const;
                 }),
                 nullifiers,
                 recipientCommitmentHashes,

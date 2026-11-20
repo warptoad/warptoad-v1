@@ -219,7 +219,12 @@ pub struct Signature {
 pub struct UnshieldingCommitment {
     recipient: Field,
     amount: Field,
+    // preimage of asset_id is public too. So the contract can skip the poseidon2 hash and just compare these
+    // with what the wrapper factory returns
+    first_giga_index: Field,
+    last_giga_index: Field,
     asset_id: Field,
+    wrapper_id: Field,
 }
 
 pub struct PubRootsAndIndexes {
@@ -432,6 +437,17 @@ fn main(
                 assert(
                     unshielding_commitment.amount == recipient_commitment.amount,
                     "unshielding_commitment amount mismatch",
+                );
+                // the contract no longer hashes the asset_id itself. It only checks that these 3 are the ones the
+                // wrapper factory returned. So without this assert you can unshield from any wrapper you want!
+                assert(
+                    unshielding_commitment.asset_id
+                        == hash_asset_id(
+                            unshielding_commitment.first_giga_index,
+                            unshielding_commitment.last_giga_index,
+                            unshielding_commitment.wrapper_id,
+                        ),
+                    "unshielding_commitment asset_id does not match its first_giga_index, last_giga_index and wrapper_id",
                 );
                 // note: sender does not usually know what pub_key the owner_hash has, we could add it so we can have more natural reading code
                 // where the unshielding public ethereum address is stored where normally we store the pub spending key

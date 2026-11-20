@@ -428,7 +428,7 @@ describe("Warptoad contracts", async function () {
         let now: bigint;
 
         const zeros = () => new Array<bigint>(CIRCUIT_SIZE).fill(0n);
-        const noUnshield = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ recipient: 0n, amount: 0n, assetId: 0n }));
+        const noUnshield = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ recipient: 0n, amount: 0n, firstGigaIndex: 0n, lastGigaIndex: 0n, assetId: 0n, wrapperId: 0n }));
         const noTargets = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ wrapperFactory: ZERO_ADDRESS as Address, wrapperArgs: "0x" as Hex }));
 
         /** everything valid except the proof, so each test breaks one thing */
@@ -454,7 +454,7 @@ describe("Warptoad contracts", async function () {
 
         it("lays out the public inputs in the circuit's order", async () => {
             const unshielding = noUnshield();
-            unshielding[1] = { recipient: 0x11n, amount: 0x12n, assetId: 0x13n };
+            unshielding[1] = { recipient: 0x11n, amount: 0x12n, firstGigaIndex: 0x13n, lastGigaIndex: 0x14n, assetId: 0x15n, wrapperId: 0x16n };
             const nullifiers = zeros();
             nullifiers[2] = 0x22n;
             const recipients = zeros();
@@ -472,25 +472,26 @@ describe("Warptoad contracts", async function () {
             ]);
             const asBigInt = inputs.map((x) => BigInt(x));
 
-            // 8 head fields, then one hash per message, 3 fields per unshielding slot, nullifiers, recipient commitments.
-            // the giga index range moved into the assetId, only current_giga_index is left and the contract fills it in.
+            // 8 head fields, then one hash per message, 6 fields per unshielding slot, nullifiers, recipient commitments.
+            // an unshielding slot carries the assetId and its preimage, so the contract never hashes it. In the head
+            // only current_giga_index is left of the giga indexes and the contract fills it in.
             // public_hash is the last head field and the contract computes it too: a hash over everything after it,
             // which is what the spender signs
             const head = 8;
             const messageHashes = messages.map((m) => keccak31Byte(m)) as CircuitSizeFields;
             const publicHash = hashPublic({
                 messageHashes,
-                unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, asset_id: u.assetId })),
+                unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, first_giga_index: u.firstGigaIndex, last_giga_index: u.lastGigaIndex, asset_id: u.assetId, wrapper_id: u.wrapperId })),
                 nullifiers: nullifiers as CircuitSizeFields,
                 recipientCommitmentHashes: recipients as CircuitSizeFields,
             });
-            assert.equal(asBigInt.length, head + CIRCUIT_SIZE * 6);
+            assert.equal(asBigInt.length, head + CIRCUIT_SIZE * 9);
             assert.deepEqual(asBigInt.slice(0, head), [1n, 2n, 3n, 4n, d.gigaIndex, 7n, 8n, publicHash]);
             assert.deepEqual(asBigInt.slice(head, head + CIRCUIT_SIZE), messageHashes);
             const unshieldingOffset = head + CIRCUIT_SIZE;
-            assert.deepEqual(asBigInt.slice(unshieldingOffset + 3, unshieldingOffset + 6), [0x11n, 0x12n, 0x13n]);
-            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 3 + 2], 0x22n);
-            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 4 + 3], 0x33n);
+            assert.deepEqual(asBigInt.slice(unshieldingOffset + 6, unshieldingOffset + 12), [0x11n, 0x12n, 0x13n, 0x14n, 0x15n, 0x16n]);
+            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 6 + 2], 0x22n);
+            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 7 + 3], 0x33n);
         });
 
         it("rejects arrays that are not CIRCUIT_SIZE long", async () => {

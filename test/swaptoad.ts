@@ -51,6 +51,7 @@ import {
     spendInput,
     syncedTree,
     unshieldInput,
+    unshieldingCommitmentArg,
     zeros,
 } from "../src/proving.js";
 import { assetOf, encodeWrapperArgs } from "../src/assets.js";
@@ -68,7 +69,7 @@ export const DAI = (amount: string) => parseUnits(amount, 18);
 export const NO_MESSAGES: Hex[] = ["0x", "0x", "0x", "0x"];
 export const MESSAGE_HASHES = hashMessages(NO_MESSAGES);
 const noTarget = { wrapperFactory: ZERO_ADDRESS, wrapperArgs: "0x" as Hex };
-const noUnshieldCommitment = { recipient: 0n, amount: 0n, assetId: 0n };
+const noUnshieldCommitment = unshieldingCommitmentArg(noUnshield());
 /** MockERC20s to reuse on a live chain, anyone can mint them. A missing one gets deployed and its address printed */
 const MOCK_TOKENS: Record<number, { USDC?: Address; DAI?: Address }> = {
     11155111: { USDC: "0x5afC539F572A1C4CF4c7FcC4ef3169c232F9c0E4" },
@@ -305,7 +306,7 @@ export function privateTx(
         roots: { localRoot: root, localEdgeIndex: edgeIndex, gigaRoot: 0n, gigaEdgeIndex: 0n },
         timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
         unshieldingCommitments: [
-            unshield ? { recipient: BigInt(unshield.recipient), amount: unshield.note.amount, assetId: unshield.note.assetId } : noUnshieldCommitment,
+            unshield ? unshieldingCommitmentArg(unshieldInput(unshield.recipient, unshield.side.asset, unshield.note.amount)) : noUnshieldCommitment,
             noUnshieldCommitment,
             noUnshieldCommitment,
             noUnshieldCommitment,
@@ -345,7 +346,7 @@ export async function unshieldAndUnwrap(w: SwapToadWorld, side: TokenSide, note:
     ] as CircuitSizeFields;
     // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
     // computes the same hash, see `hashPublic`
-    const unshielding = [unshieldInput(recipient, note.assetId, note.amount), noUnshield(), noUnshield(), noUnshield()];
+    const unshielding = [unshieldInput(recipient, side.asset, note.amount), noUnshield(), noUnshield(), noUnshield()];
     const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
     const sig = signMessage(owner.eddsaKey, publicHash);
 

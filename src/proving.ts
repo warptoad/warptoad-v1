@@ -10,6 +10,7 @@ import { Trees } from "@warptoad/skinny-fat-imt-js";
 import { toHex, type Address, type Hex, type PublicClient } from "viem";
 import { CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH } from "./constants.js";
 import {
+    hashAssetId,
     hashCircuitComponentStorage,
     hashCommitment,
     hashPreCommitment,
@@ -264,14 +265,34 @@ export function noAuth(): AuthInputs {
 
 /** a recipient slot that is a normal shielded commitment, not an unshield */
 export function noUnshield(): UnshieldingCommitmentInput {
-    return { recipient: 0n, amount: 0n, asset_id: 0n };
+    return { recipient: 0n, amount: 0n, first_giga_index: 0n, last_giga_index: 0n, asset_id: 0n, wrapper_id: 0n };
 }
 
 /**
- * an unshield of `amount` of `assetId` to `recipient`
+ * an unshield of `amount` of `asset` to `recipient`. Takes the preimage and not the assetId: all of it is public in
+ * an unshield, the circuit checks it hashes to the asset_id and the contract compares it with the wrapper factory's
  */
-export function unshieldInput(recipient: Address, assetId: bigint, amount: bigint): UnshieldingCommitmentInput {
-    return { recipient: BigInt(recipient), amount, asset_id: assetId };
+export function unshieldInput(recipient: Address, asset: Asset, amount: bigint): UnshieldingCommitmentInput {
+    return {
+        recipient: BigInt(recipient),
+        amount,
+        first_giga_index: asset.firstGigaIndex,
+        last_giga_index: asset.lastGigaIndex,
+        asset_id: hashAssetId(asset),
+        wrapper_id: asset.wrapperId,
+    };
+}
+
+/** an unshielding slot as the `UnshieldingCommitment` struct of Warptoad.sol, for `ShieldedTx.unshieldingCommitments` */
+export function unshieldingCommitmentArg(u: UnshieldingCommitmentInput) {
+    return {
+        recipient: u.recipient,
+        amount: u.amount,
+        firstGigaIndex: u.first_giga_index,
+        lastGigaIndex: u.last_giga_index,
+        assetId: u.asset_id,
+        wrapperId: u.wrapper_id,
+    };
 }
 
 /**

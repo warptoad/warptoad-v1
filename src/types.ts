@@ -74,7 +74,15 @@ export type CommitmentRecipientDataInput = {
     pre_commitment_hash: bigint;
 };
 
-export type UnshieldingCommitmentInput = { recipient: bigint; amount: bigint; asset_id: bigint };
+export type UnshieldingCommitmentInput = {
+    recipient: bigint;
+    amount: bigint;
+    /** preimage of `asset_id`, public so the contract compares it with the wrapper factory's instead of hashing */
+    first_giga_index: bigint;
+    last_giga_index: bigint;
+    asset_id: bigint;
+    wrapper_id: bigint;
+};
 
 export type PubRootsAndIndexesInput = {
     local_root: bigint;

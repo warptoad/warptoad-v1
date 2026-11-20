@@ -58,7 +58,11 @@ struct UnshieldingCommitment {
     // the recipient is stored where usually owner hash is stored
     uint256 recipient;
     uint256 amount;
+    // preimage of `assetId`, the circuit checks the hash so `_unshield` doesn't have to
+    uint256 firstGigaIndex;
+    uint256 lastGigaIndex;
     uint256 assetId;
+    uint256 wrapperId;
 }
 
 /// @dev tells the contract which wrapper an unshielding slot's `assetId` is, it can't invert the hash itself
@@ -293,31 +297,6 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         assetSources[_assetId] = AssetSource(msg.sender, _wrapperAssetHash);
     }
 
-    // /**
-    //  * @param _wrapper: which wrapped collection to shield from
-    //  * @param _id: which token id
-    //  * @param _amount: how much of that id to shield
-    //  * @param _preCommitmentHash: who will receive the shielded tokens, as a blinded hash
-    //  * @param _message: encrypted note for the recipient, see src/messages.ts
-    //  */
-    // function shieldErc1155(
-    //     address _wrapper,
-    //     uint256 _id,
-    //     uint256 _amount,
-    //     uint256 _preCommitmentHash,
-    //     bytes calldata _message
-    // ) public {
-    //     address collection = underlyingOf[_wrapper].token;
-    //     if (collection == address(0) || erc1155WrapperOf[collection] != _wrapper) revert NotAWrapper(_wrapper);
-    //     WrapperERC1155(_wrapper).burn(msg.sender, _id, _amount);
-    //     uint256 _assetId = hashAssetId(collection, _id, gigaIndex, AssetType.ERC1155);
-    //     uint256 _commitment = Poseidon2.hash_3(_preCommitmentHash, _assetId, _amount);
-    //     (uint256 newRoot, uint256 index) = SkinnyIMTPoseidon2WriteStorage.insert(commitmentTree, _commitment);
-    //     localRoots[newRoot] = index + 1;
-    //     emit Shielded(_wrapper, _assetId, _amount, _commitment);
-    //     emit Message(_commitment, _message);
-    // }
-
     /**
      * @notice spends shielded commitments into new shielded commitments and/or unshields them into wrapper tokens.
      * A normal shielded transfer is just this with all `unshieldingCommitments[i].assetId == 0`.
@@ -344,7 +323,7 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             _tx.unshieldTargets,
             _tx.recipientCommitmentsHashes
         );
-        for (uint256 i = 0; i < CIRCUIT_SIZE; i++) {
+        for (uint256 i = 0; i < _tx.messages.length; i++) {
             emit Message(_tx.recipientCommitmentsHashes[i], _tx.messages[i]);
         }
     }
@@ -451,20 +430,18 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             );
 
         // we just called the wrapper to mint wrapper tokens. But we dont know if the assetId actually matches
-        // we now need to check against _unshieldData.assetId, since that value is a constraint public input
+        // we now need to check against the preimage of _unshieldData.assetId, those values are constraint public inputs
         uint256 _wrapperId = keccak31Byte(
             abi.encode(_unshieldTarget.wrapperFactory, _wrapperAssetHash)
         );
 
-        uint256 _assetId = Poseidon2.hash_3(
-            _firstGigaIndex,
-            _lastGigaIndex,
-            _wrapperId
-        );
-
+        // no Poseidon2.hash_3 here like in `shield`: the circuit already proved that
+        // _unshieldData.assetId == poseidon2(firstGigaIndex, lastGigaIndex, wrapperId)
         require(
-            _assetId == _unshieldData.assetId,
-            "provided _assetId in UnshieldData does not match"
+            _firstGigaIndex == _unshieldData.firstGigaIndex &&
+                _lastGigaIndex == _unshieldData.lastGigaIndex &&
+                _wrapperId == _unshieldData.wrapperId,
+            "provided asset preimage in UnshieldData does not match"
         );
 
         emit Unshielded(
@@ -505,8 +482,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             revert WrongCircuitSize(size, _recipientCommitmentsHashes.length);
         }
 
-        // head + message hashes + unshielding (3 fields each) + nullifiers + recipient commitments
-        publicInputs = new bytes32[](PUBLIC_INPUTS_HEAD + size * 6);
+        // head + message hashes + unshielding (6 fields each) + nullifiers + recipient commitments
+        publicInputs = new bytes32[](PUBLIC_INPUTS_HEAD + size * 9);
 
         publicInputs[0] = bytes32(_roots.localRoot);
         publicInputs[1] = bytes32(_roots.localEdgeIndex);
@@ -535,17 +512,26 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         );
 
         uint256 unshieldingOffset = PUBLIC_INPUTS_HEAD + size;
-        uint256 nullifiersOffset = unshieldingOffset + size * 3;
+        uint256 nullifiersOffset = unshieldingOffset + size * 6;
         uint256 recipientsOffset = nullifiersOffset + size;
         for (uint256 i = 0; i < size; i++) {
-            publicInputs[unshieldingOffset + i * 3] = bytes32(
+            publicInputs[unshieldingOffset + i * 6] = bytes32(
                 _unshieldingCommitments[i].recipient
             );
-            publicInputs[unshieldingOffset + i * 3 + 1] = bytes32(
+            publicInputs[unshieldingOffset + i * 6 + 1] = bytes32(
                 _unshieldingCommitments[i].amount
             );
-            publicInputs[unshieldingOffset + i * 3 + 2] = bytes32(
+            publicInputs[unshieldingOffset + i * 6 + 2] = bytes32(
+                _unshieldingCommitments[i].firstGigaIndex
+            );
+            publicInputs[unshieldingOffset + i * 6 + 3] = bytes32(
+                _unshieldingCommitments[i].lastGigaIndex
+            );
+            publicInputs[unshieldingOffset + i * 6 + 4] = bytes32(
                 _unshieldingCommitments[i].assetId
+            );
+            publicInputs[unshieldingOffset + i * 6 + 5] = bytes32(
+                _unshieldingCommitments[i].wrapperId
             );
             publicInputs[nullifiersOffset + i] = bytes32(_nullifiers[i]);
             publicInputs[recipientsOffset + i] = bytes32(
@@ -553,172 +539,4 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             );
         }
     }
-
-    //----------------------------
-
-    // Takes a symbol like USDC -> wtUSDC@eth for example on L1
-    // // Maybe wt:USDC@eth, wt:USDC:eth
-    // function _getTokenSymbol(string memory _baseTokenSymbol) private view returns (string memory) {
-    //     return string.concat(symbolPreFix, _baseTokenSymbol, "@", chainSymbol);
-    // }
-
-    // // Takes a name like "USD Coin " -> "Wrapped Warptoad USD Coin Ethereum"  for example on L1
-    // function _getTokenName(string memory _baseTokenName) private view returns (string memory) {
-    //     return string.concat("Wrapped ", namePreFix, " ", _baseTokenName, " ", chainName);
-    // }
-
-    // --- ERC-20 wrapping ---------------------------------------------------------------
-
-    // /**
-    //  * TODO make a helper to wrap and shield in 1 go
-    //  * `_amount` is deposited here and `_to` receives wrapped token as claim on this deposit
-    //  * @notice Creates a new wrapper token contract from a openzeppelin clone factory
-    //  * if it does not exist yet
-    //  * @return wrapper The wrapper token minted.
-    //  * @return minted Amount minted, which can differ from _amount on some tokens
-    //  * like fee on transfer tokens.
-    //  */
-    // function wrapERC20(address _token, uint256 _amount, address _to)
-    //     external
-    //     nonReentrant
-    //     returns (address wrapper, uint256 minted)
-    // {
-    //     if (closedPools[_token]) revert PoolIsClosed(_token);
-
-    //     wrapper = _getOrCreateERC20Wrapper(_token);
-
-    //     // Check before balance to deal with fee on transfer tokens causing insolvency
-    //     uint256 balanceBefore = IERC20(_token).balanceOf(address(this));
-    //     IERC20(_token).safeTransferFrom(msg.sender, address(this), _amount);
-    //     minted = IERC20(_token).balanceOf(address(this)) - balanceBefore;
-
-    //     WrapperERC20(wrapper).mint(_to, minted);
-    //     emit ERC20Wrapped(_token, wrapper, _to, minted);
-    // }
-
-    // /**
-    //  * @notice Burns `_amount` of `_wrapper` from the caller and releases the same
-    //  * amount of underlying collateral to `_to`.
-    //  * @return token The underlying released.
-    //  */
-    // function unwrapERC20(address _wrapper, uint256 _amount, address _to)
-    //     external
-    //     nonReentrant
-    //     returns (
-    //         address token // @TODO no definitions in returns. It's a foot gun jimjim fucks up a lott
-    //     )
-    // {
-    //     token = underlyingOf[_wrapper].token;
-    //     if (token == address(0) || erc20WrapperOf[token] != _wrapper) revert NotAWrapper(_wrapper);
-
-    //     WrapperERC20(_wrapper).burn(msg.sender, _amount);
-    //     IERC20(token).safeTransfer(_to, _amount);
-
-    //     emit ERC20Unwrapped(token, _wrapper, _to, _amount);
-    // }
-
-    // /**
-    //  * automatically deploy a wrapper contract clone if it does not exist yet
-    //  * @param _token which underlying to wrap
-    //  */
-    // function _getOrCreateERC20Wrapper(address _token) private returns (address wrapper) {
-    //     wrapper = erc20WrapperOf[_token];
-    //     if (wrapper != address(0)) return wrapper;
-
-    //     // deploy the contract
-    //     wrapper = address(
-    //         new WrapperERC20(
-    //             _token,
-    //             _getTokenName(TokenMetadata.nameOf(_token)),
-    //             _getTokenSymbol(TokenMetadata.symbolOf(_token)),
-    //             TokenMetadata.decimalsOf(_token)
-    //         )
-    //     );
-
-    //     erc20WrapperOf[_token] = wrapper;
-    //     underlyingOf[wrapper] = Underlying({token: _token, chainWarpDomain: gigaIndex});
-    //     emit ERC20WrapperCreated(_token, wrapper);
-    // }
-
-    // is cute but wrapper tokens get burned upon shielding and get minted on different chains
-    // so not a valid detection mechanism, but it might be possible if we swap out `WrapperERC20(wrapper).totalSupply`
-    // for another counter
-    // function closeUndercollateralizedPool(address _token) external returns (bool closed) {
-    //     address wrapper = erc20WrapperOf[_token];
-    //     if (wrapper == address(0)) revert NotAWrapper(_token);
-    //
-    //     if (IERC20(_token).balanceOf(address(this)) >= WrapperERC20(wrapper).totalSupply()) {
-    //         return false;
-    //     }
-    //
-    //     poolIsClosed[_token] = true;
-    //     emit PoolClosed(_token);
-    //     return true;
-    // }
-
-    // --- ERC-1155  wrapping -------------------------------------------------------------
-
-    // /**
-    //  * TODO 721 just support wrapping by default.
-    //  * `_amount` of the `_id` is deposited here and _to receives wrapped token as claim on this deposit
-    //  * @notice Creates a new wrapper token contract from a openzeppelin clone factory
-    //  * if it does not exist yet
-    //  * @return wrapper The wrapper collection minted.
-    //  */
-    // function wrapERC1155(address _collection, uint256 _id, uint256 _amount, address _to)
-    //     external
-    //     nonReentrant
-    //     returns (address wrapper)
-    // {
-    //     if (closedPools[_collection]) revert PoolIsClosed(_collection);
-
-    //     wrapper = _getOrCreateERC1155Wrapper(_collection);
-
-    //     IERC1155(_collection).safeTransferFrom(msg.sender, address(this), _id, _amount, "");
-    //     WrapperERC1155(wrapper).mint(_to, _id, _amount);
-
-    //     emit ERC1155Wrapped(_collection, wrapper, _to, _id, _amount);
-    // }
-
-    //wrapERC721
-
-    // /**
-    //  * @notice Burns `_amount` of `_wrapper`'s token `_id` from the caller and
-    //  * releases the underlying collateral to `_to`.
-    //  * @return collection The underlying collection released.
-    //  */
-    // function unwrapERC1155(address _wrapper, uint256 _id, uint256 _amount, address _to)
-    //     external
-    //     nonReentrant
-    //     returns (address collection)
-    // {
-    //     collection = underlyingOf[_wrapper].token;
-    //     if (collection == address(0) || erc1155WrapperOf[collection] != _wrapper) revert NotAWrapper(_wrapper);
-
-    //     WrapperERC1155(_wrapper).burn(msg.sender, _id, _amount);
-    //     IERC1155(collection).safeTransferFrom(address(this), _to, _id, _amount, "");
-
-    //     emit ERC1155Unwrapped(collection, _wrapper, _to, _id, _amount);
-    // }
-
-    // /**
-    //  * @dev ERC-1155 has no standard name/symbol, so both are read best-effort from
-    //  * the collection and fall back to its address.
-    //  */
-    // function _getOrCreateERC1155Wrapper(address _collection) private returns (address wrapper) {
-    //     wrapper = erc1155WrapperOf[_collection];
-    //     if (wrapper != address(0)) return wrapper;
-
-    //     wrapper = address(
-    //         new WrapperERC1155(
-    //             _collection,
-    //             _getTokenName(TokenMetadata.nameOf(_collection)),
-    //             _getTokenSymbol(TokenMetadata.symbolOf(_collection))
-    //         )
-    //     );
-
-    //     erc1155WrapperOf[_collection] = wrapper;
-    //     underlyingOf[wrapper] = Underlying({token: _collection, chainWarpDomain: gigaIndex});
-    //     emit ERC1155WrapperCreated(_collection, wrapper);
-    // }
 }

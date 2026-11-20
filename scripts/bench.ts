@@ -245,7 +245,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
             recipients.push(note);
             recipientHashes.push(hashNote(note));
             messages.push(await fakeMessage(fakeNonce));
-            unshielding.push(unshieldInput(out.unshieldTo, spent.assetId, out.amount));
+            unshielding.push(unshieldInput(out.unshieldTo, side.asset, out.amount));
             unshield = { recipient: out.unshieldTo, note, side };
         } else {
             recipients.push(out.note);
@@ -382,6 +382,8 @@ const bobNote: Note = { ownerHash: bob.ownerHash, sharedNonce: nonce(201), asset
 const aliceChange: Note = { ownerHash: alice.ownerHash, sharedNonce: nonce(202), assetId: usdc.id, amount: USDC("100") };
 await joinSplit("transfer", alice, aliceDeposit, usdc, [{ note: bobNote, to: bob }, { note: aliceChange, to: alice }], 1000);
 await joinSplit("unshield", bob, bobNote, usdc, [{ unshieldTo: bob.wallet.account.address, amount: bobNote.amount }], 2000);
+// out of warptoad entirely, so the gas table has the unwrap next to the wrap
+await w.send(w.factory.write.unWrap([usdc.wrapper.address, bobNote.amount, bob.wallet.account.address], { account: bob.wallet.account }));
 await swapToadFill("swaptoad fill", usdc, dai);
 
 // ---------- gas of everything else, from the receipts of what ran above ----------
@@ -402,6 +404,7 @@ const otherGas: { name: string; gas: bigint }[] = [];
             let name: string | undefined;
             if (receipt.contractAddress) name = deploys[receipt.contractAddress.toLowerCase()];
             else if (tx.to?.toLowerCase() === w.factory.address.toLowerCase() && functionName(w.factory.abi, tx.input) === "wrap") name = "wrap, first time (deploys the wrapper)";
+            else if (tx.to?.toLowerCase() === w.factory.address.toLowerCase() && functionName(w.factory.abi, tx.input) === "unWrap") name = "unwrap";
             else if (tx.to?.toLowerCase() === w.warptoad.address.toLowerCase() && functionName(w.warptoad.abi, tx.input) === "shield") name = "shield (with an encrypted note)";
             if (name && !seen.has(name)) {
                 seen.add(name);
@@ -410,6 +413,8 @@ const otherGas: { name: string; gas: bigint }[] = [];
         }
     }
     otherGas.sort((a, b) => a.name.localeCompare(b.name));
+    // the private txs first, in the order they ran
+    otherGas.unshift(...rows.map((r) => ({ name: `transactPrivate: ${r.name}`, gas: r.txGas })));
 }
 await w.close();
 
@@ -506,7 +511,7 @@ ${table(
 
 ## Gas
 
-Hardhat chain, the setup the private txs below needed. Those are in the machine tables, next to their proofs
+Hardhat chain, every tx the bench sent. The private txs are also in the machine tables, next to their proofs
 
 ${table(["tx", "gas"], ["---", "---:"], otherGas.map((g) => [g.name, n(g.gas)]))}
 

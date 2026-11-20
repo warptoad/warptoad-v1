@@ -17,11 +17,11 @@ uint256 constant NUMBER_UNSHIFTED = 37;
 uint256 constant NUMBER_TO_BE_SHIFTED = 5;
 uint256 constant PAIRING_POINTS_SIZE = 8;
 
-uint256 constant VK_HASH = 0x09a27078d50b41ef44930d3f06a16885e3daad7ac585a679242360f70fc5a31b;
+uint256 constant VK_HASH = 0x221c979b11c101bf5b2a6fa50a3709aa67bfa0ea1384183291256d415309d87d;
 uint256 constant CIRCUIT_SIZE = 65536;
 uint256 constant LOG_N = 16;
-uint256 constant NUMBER_PUBLIC_INPUTS = 40;
-uint256 constant REAL_NUMBER_PUBLIC_INPUTS = 32;
+uint256 constant NUMBER_PUBLIC_INPUTS = 52;
+uint256 constant REAL_NUMBER_PUBLIC_INPUTS = 44;
 uint256 constant PUBLIC_INPUTS_OFFSET = 5; // NUM_DISABLED_ROWS_IN_SUMCHECK + NUM_ZERO_ROWS = 4 + 1
 
 contract WarptoadVerifier is IVerifier {
@@ -1773,42 +1773,42 @@ uint256 internal constant SS_GEMINI_EVALS_LOC = 0x40;
             //
             // Although defined at the top of the file, it is used towards the end of the algorithm when batching in the commitment scheme.
             function loadVk() {
-                mstore(Q_L_X_LOC, 0x2568128d180a5ba5018065258adc0f10ca13b95ad06f464f056f3068170d05fd)
-                mstore(Q_L_Y_LOC, 0x1fc5bb1fe0034feadc828887583d310dac66b592bc8052dc2f24f0296b846b1c)
-                mstore(Q_R_X_LOC, 0x08f49ff70fae6f6d294d4a95dc6239ba7071c4c2bea108f29236d6fe8bdde7da)
-                mstore(Q_R_Y_LOC, 0x27889833d735e0beace0b5475f7e182a804eb06327341743d2705d0a3352d89a)
-                mstore(Q_O_X_LOC, 0x07b88db34e698a7bec2188bf71d347f4ae60ada91ef96817f641f3ace2c82d4f)
-                mstore(Q_O_Y_LOC, 0x18e00f10376c86ac264d1d916ff0e42a6cf7250f62c07beb54bb6439c198608a)
-                mstore(Q_4_X_LOC, 0x28cf362bb168b92afde1e46729072371b4c967d3e68d20a9c9a29a17febd97da)
-                mstore(Q_4_Y_LOC, 0x1e949a471e6bd51fbb8b248bf39de17e297316bddda7b6724796585fb14efd9b)
-                mstore(Q_M_X_LOC, 0x04a5266d4d60f1c86589f5452902aeba08be60903b3f2dd10256df6ee62972ea)
-                mstore(Q_M_Y_LOC, 0x08bee2292fea4f5493f57cf1f537250b4165dd0e6c09cec6f07741e271921c4e)
-                mstore(Q_C_X_LOC, 0x206f33b989efe0e856e68194008a7d235edd070783e2641097dcbfaa69664364)
-                mstore(Q_C_Y_LOC, 0x12a18d630a5bff106cc320538f6b227c530a5642716fa39ef7808abb84e7c1a2)
+                mstore(Q_L_X_LOC, 0x08b42606fcfca49205cf8faf51b6019c4375202f71767902025b2836e8792085)
+                mstore(Q_L_Y_LOC, 0x1bd92f3067726acc3a7ecc427b738a2a95ee5d32b653bab44309f23e3c158edc)
+                mstore(Q_R_X_LOC, 0x0cbec1d5d6493bff9842ff077a0b2e87bcb9303e053c6143f3df93d881991c03)
+                mstore(Q_R_Y_LOC, 0x21e15d8eacad140fcc905c9420ed99628fbe0ecdbb627ce6dc0baf4e3289e49a)
+                mstore(Q_O_X_LOC, 0x291eb119f1e352a78529d60889965cefcb81c8065a3ad2b816e684119d236555)
+                mstore(Q_O_Y_LOC, 0x029708432a27563270652b0a18763d2bd25078eb54644d4e84a617711a93ae39)
+                mstore(Q_4_X_LOC, 0x1dd53a0990fd9bc65c2b409030fc0480a44980ad96d7405e3033da0ce32a8ad9)
+                mstore(Q_4_Y_LOC, 0x11b1a8827e0aee6a609ccf6bff8df84a2ec7fe0d618d4c8fc4dcbaac18c6ad7f)
+                mstore(Q_M_X_LOC, 0x2da474a57a8644e4464b276909aaad67e0e5444c120d4ae45791e13669241ad3)
+                mstore(Q_M_Y_LOC, 0x0ed07409478da171b7c680f22abda0a231f4a892ba7105db55c6c956dfd4836e)
+                mstore(Q_C_X_LOC, 0x07bcf174995f0146453f0672d25da63add92bcc2e352b91477b81176e886501c)
+                mstore(Q_C_Y_LOC, 0x0c0cdf84a31bff4d51e34ef1058c9ffd0308ef34c0ee8204822eba7534f91673)
                 mstore(Q_LOOKUP_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(Q_LOOKUP_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
-                mstore(Q_ARITH_X_LOC, 0x267ca4a53dfb0900ea31fb681dc0d14c94d77d78249453680bb1103c05c0418c)
-                mstore(Q_ARITH_Y_LOC, 0x017349e064d01ecbcba97ba53e99243d5ab2536332813addc1a0873c764c9edf)
-                mstore(Q_DELTA_RANGE_X_LOC, 0x1c616d4db74c5b9eb27ff665cd1935e9f10ad9e9bd69a0bf29820cc4fabbab57)
-                mstore(Q_DELTA_RANGE_Y_LOC, 0x141ddb9aeefe0990c7bd26bcd0d146c11492e5867334a783cd0dadbdc937a70d)
+                mstore(Q_ARITH_X_LOC, 0x0469ffb90e378a5e8a5115f7a4e7671775669b011b92ac789f64a3cc1ea76931)
+                mstore(Q_ARITH_Y_LOC, 0x0c2c8f87d7b399ce841ac395135ab808f73674dc32f27d9f7cdaed9e95006dc0)
+                mstore(Q_DELTA_RANGE_X_LOC, 0x07c8cfa098b2777db1f081b773cac4040652ae92d72b35dfd69e488891568e58)
+                mstore(Q_DELTA_RANGE_Y_LOC, 0x16142225d608df1930c88a36573b2343e39445a2d1a6098fb75b0bfc51d4df27)
                 mstore(Q_ELLIPTIC_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(Q_ELLIPTIC_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
-                mstore(Q_MEMORY_X_LOC, 0x02356efd84a23b06108647a9014e4ab96d77356e1d3c1a385bf82bd8fc45e8e4)
-                mstore(Q_MEMORY_Y_LOC, 0x1f9a838715d16b99bd8ae9d167baf1c0164158ac9b3081a89e72882f014b81c4)
+                mstore(Q_MEMORY_X_LOC, 0x2fb5817dc966ea235e89a2643aed6c6aa9717d9f775a98c9e0c0ffb3c8be92f8)
+                mstore(Q_MEMORY_Y_LOC, 0x2306e034205e8d47d8b2b00eeb68fb9b81f41ee5f3b547d602f05ec50600211f)
                 mstore(Q_NNF_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(Q_NNF_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
-                mstore(Q_POSEIDON_2_EXTERNAL_X_LOC, 0x0b2c4c848542502745726d2737bf51c684506b35c8797bfba63acb7784f85aeb)
-                mstore(Q_POSEIDON_2_EXTERNAL_Y_LOC, 0x2dafac09889d06bb2d91660e4b84e9c51e7ca211a8af19365bd719e31c98b1fd)
-                mstore(Q_POSEIDON_2_INTERNAL_X_LOC, 0x1821cbdcf09d90e7436541ae7b42aa0778bad99b2c047867e9fe360ba55e56cd)
-                mstore(Q_POSEIDON_2_INTERNAL_Y_LOC, 0x0be5a56ffd35b8efdc1dd72af82631390aa4e4d2dcdc073c05425d8e1251b6bc)
-                mstore(SIGMA_1_X_LOC, 0x25036285f37c32e2cdf04fa555692a970c1c0aa6c3f6b8a2ab548a522107c876)
-                mstore(SIGMA_1_Y_LOC, 0x2a8e133dabba3e2fd32b50fd9f119891d8a980886ff334e39a251f5c0cf94516)
-                mstore(SIGMA_2_X_LOC, 0x2378851804437c1e3e1670abcbadd23c700ee3fa632884f53c78f2f6f61f4dd1)
-                mstore(SIGMA_2_Y_LOC, 0x032e2abe7c380ac568c5ca5e6f8ec5e2ce0000d33a92306679ddd6afc19c5e32)
-                mstore(SIGMA_3_X_LOC, 0x1a33e52a49eecad68350714467c8fa60a010cc93160b7e806c4b241227c04ea3)
-                mstore(SIGMA_3_Y_LOC, 0x0ebb19f3203ab4b216b73862d30aec28f70c915749d537a6b529f9c6ef782b10)
-                mstore(SIGMA_4_X_LOC, 0x257f71a4b48e8690a97a3a5b956997f3f826034f1c57af96eb6d7ee82d8f3d99)
-                mstore(SIGMA_4_Y_LOC, 0x2f4aa7fa6f03cb80b572fc2eea3d6eea8b750ffd37367e774758c64f66ca9660)
+                mstore(Q_POSEIDON_2_EXTERNAL_X_LOC, 0x2a31c51b7746a3fc73f206a5a1c7395651012b48a9f0aeba09a1e36d02814070)
+                mstore(Q_POSEIDON_2_EXTERNAL_Y_LOC, 0x0386c81526e6376469f5513d1f2d724d4fbe388255aa42cb53e18dda3c74c1b6)
+                mstore(Q_POSEIDON_2_INTERNAL_X_LOC, 0x18d7edd7c1c81e1850ecca35be8054e528e67ee4e410c5fe4a58da3b3eb63c97)
+                mstore(Q_POSEIDON_2_INTERNAL_Y_LOC, 0x02ae6ea9bd4875ba0035cc41fd7a8370f840b371cdfb5ab9309111ad9b3b98c1)
+                mstore(SIGMA_1_X_LOC, 0x025e7caa25c57d89101e3dc5d50c12cc85455ea9333dd679293ca4e3025ed768)
+                mstore(SIGMA_1_Y_LOC, 0x033b3dcb75533b31255a57b5bec4abb4aaa36bc8bb619fc238c994ed0ee2cb5b)
+                mstore(SIGMA_2_X_LOC, 0x0826a64848cff3498062ac6e7fe44c6b476dcf9b40493cf8edab65839a3bb671)
+                mstore(SIGMA_2_Y_LOC, 0x2d41f6b75ebb2502bf2e386a01cfdf4cc2b3ab4f122f7f5e0ed3716de2db1666)
+                mstore(SIGMA_3_X_LOC, 0x1bfb47019514f891cab9b4e1040708bd30489948d7138119684728c1980eb11d)
+                mstore(SIGMA_3_Y_LOC, 0x0839daf44dfa171e156dbbd0a51abb2048abf8fda2d8cf102d15e3c1c99a12f8)
+                mstore(SIGMA_4_X_LOC, 0x247f0030345fb41435f6d9c79a5de267b030c36b02f1f2e2e388ed9381a6e4dc)
+                mstore(SIGMA_4_Y_LOC, 0x00e14c105430b601321980b87f3e6fa36cdc3e0160612a6b8423961914f0d062)
                 mstore(TABLE_1_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(TABLE_1_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(TABLE_2_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
@@ -1817,18 +1817,18 @@ uint256 internal constant SS_GEMINI_EVALS_LOC = 0x40;
                 mstore(TABLE_3_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(TABLE_4_X_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
                 mstore(TABLE_4_Y_LOC, 0x0000000000000000000000000000000000000000000000000000000000000000)
-                mstore(ID_1_X_LOC, 0x00cbd45f62618fba647b4f81101ca67decf95e5f351048c7aa6358881b21a425)
-                mstore(ID_1_Y_LOC, 0x21c754870962b701607198c52da7c2479a63b3584a97c8131d5dfea976d1d011)
-                mstore(ID_2_X_LOC, 0x178c7c6eaf1124924984c4209d764a116f27781525581339d32f761290c149b0)
-                mstore(ID_2_Y_LOC, 0x2a384c5144417435ed92a52c92c5cc12fdada247617eb6d64cf8874469838695)
-                mstore(ID_3_X_LOC, 0x18bbf8d75c9e3879732cf3e40d8780b072a7fd9515baa4b6181c7cf485257f17)
-                mstore(ID_3_Y_LOC, 0x2321be0709f22de8f003b3c2d9e7e51550ad62b9bb6a6c0e631d9b184f4d0a4e)
-                mstore(ID_4_X_LOC, 0x2915b812b12934c8844cb2636f57960b0fae90103714f04ed9c7dd15034f7813)
-                mstore(ID_4_Y_LOC, 0x17e562f18a58f0461058f0e4962c0134ba65502b4a0e2d6e0afd3d24e1566656)
+                mstore(ID_1_X_LOC, 0x22d1207aa6d44c93a5c55491dc9d5f24f17376f70c8ed63a51bfda2465ef432f)
+                mstore(ID_1_Y_LOC, 0x015b4829894db6d05ba81be33201ffacd4661cab4f00862b3f30562c738af6e0)
+                mstore(ID_2_X_LOC, 0x1455201545f49e8a08e55076208dcaca542b9a7546a599d3b59ec2536ecc4b2b)
+                mstore(ID_2_Y_LOC, 0x2fef1df24bb438109e2a9672d4df3af30b5b28c4e7e264e8748b50d71ce669f5)
+                mstore(ID_3_X_LOC, 0x29142f7504d7e7c25f87dfeb36bb503482e237380c7b8e96d8712ad61ca7ca57)
+                mstore(ID_3_Y_LOC, 0x011cdf5046bb7bf3581b9cb7d91b110136da22d5b8c534cee3b19ea8db0ca72b)
+                mstore(ID_4_X_LOC, 0x2b8acb466dfc06e6cb35b59f678d0f181c70bb6133c21d35fcdebe243fa43c22)
+                mstore(ID_4_Y_LOC, 0x0ff90038f0f9b67a3563e9c75c11fec1270311edab122e261c8db12c7073a837)
                 mstore(LAGRANGE_FIRST_X_LOC, 0x2a56ce41f6b0be13b9c26747621b821eee81b23a887f299049b14c11e98460d6)
                 mstore(LAGRANGE_FIRST_Y_LOC, 0x1aa98f2de3ddda547d8f6de4e725ded5827d6338c78656c0d12ca1aea6ef2c7c)
-                mstore(LAGRANGE_LAST_X_LOC, 0x218382711764b8d5c0872bb216297cbe061beed2d64c65598afba683522533d5)
-                mstore(LAGRANGE_LAST_Y_LOC, 0x17111f1d0ef4f8a1dda203ca063abfe983a601f04f48be44b7f77111c8f6c1dc)
+                mstore(LAGRANGE_LAST_X_LOC, 0x25646314fb27a6f97259fc4f03001d0ca7eca65ef25fd4d3675fad6256258e48)
+                mstore(LAGRANGE_LAST_Y_LOC, 0x23b4faa439d56735bd7be21482111c305c34588efe466cd3f82cdf852c5d653d)
             }
 
             // Prime field order - placing on the stack

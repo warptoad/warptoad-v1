@@ -86,7 +86,7 @@ describe("ClaudesLilDelegatedProver", async function () {
 
         /** the parts of the tx a prover could try to change, and the `public_hash` the contract computes for them */
         function publicSide(unshieldTo: Address, messagesSent: Hex[]) {
-            const unshielding = [unshieldInput(unshieldTo, deposit.assetId, deposit.amount), noUnshield(), noUnshield(), noUnshield()];
+            const unshielding = [unshieldInput(unshieldTo, usdc.asset, deposit.amount), noUnshield(), noUnshield(), noUnshield()];
             const messageHashes = hashMessages(messagesSent);
             const publicHash = hashPublic({ messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
             return { unshieldTo, messagesSent, unshielding, messageHashes, publicHash };

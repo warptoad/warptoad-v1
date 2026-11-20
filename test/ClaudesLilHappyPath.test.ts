@@ -44,6 +44,7 @@ import {
     spendInput,
     syncedTree,
     unshieldInput,
+    unshieldingCommitmentArg,
 } from "../src/proving.js";
 import { assetOf, encodeWrapperArgs } from "../src/assets.js";
 import { hashMessages } from "../src/messages.js";
@@ -217,8 +218,8 @@ describe("ClaudesLilHappyPath", async function () {
         const tx = {
             roots: { localRoot: localTree.root, localEdgeIndex: edgeIndex, gigaRoot: 0n, gigaEdgeIndex: 0n },
             timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
-            unshieldingCommitments: [0, 1, 2, 3].map(function () {
-                return { recipient: 0n, amount: 0n, assetId: 0n };
+            unshieldingCommitments: unshielding.map(function (u) {
+                return unshieldingCommitmentArg(u);
             }),
             unshieldTargets: [noTarget, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],
@@ -267,7 +268,7 @@ describe("ClaudesLilHappyPath", async function () {
         ] as CircuitSizeFields;
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [unshieldInput(bobAddress, assetId, 300n), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [unshieldInput(bobAddress, asset, 300n), noUnshield(), noUnshield(), noUnshield()];
         const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(bob.eddsaKey, publicHash);
 
@@ -307,12 +308,9 @@ describe("ClaudesLilHappyPath", async function () {
         const tx = {
             roots: { localRoot: localTree.root, localEdgeIndex: edgeIndex, gigaRoot: 0n, gigaEdgeIndex: 0n },
             timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
-            unshieldingCommitments: [
-                { recipient: BigInt(bobAddress), amount: 300n, assetId },
-                { recipient: 0n, amount: 0n, assetId: 0n },
-                { recipient: 0n, amount: 0n, assetId: 0n },
-                { recipient: 0n, amount: 0n, assetId: 0n },
-            ],
+            unshieldingCommitments: unshielding.map(function (u) {
+                return unshieldingCommitmentArg(u);
+            }),
             // the wrapper exists on this chain, so the short args are enough. See ClaudeLilMessaging for the long ones
             unshieldTargets: [{ wrapperFactory: d.factory.address, wrapperArgs }, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],

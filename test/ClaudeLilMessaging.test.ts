@@ -53,6 +53,7 @@ import {
     spendInput,
     syncedTree,
     unshieldInput,
+    unshieldingCommitmentArg,
 } from "../src/proving.js";
 import { assetOf, encodeWrapperArgs, encodeWrapperDeployArgs, resolveAsset } from "../src/assets.js";
 import { decryptNote, deriveViewKey, encryptNote, fakeMessage, getAllNotes, hashMessages } from "../src/messages.js";
@@ -63,7 +64,7 @@ import { getAddress, type Address, type Hex } from "viem";
 import circuit from "../circuits/target/warptoad_v1.json" with { type: "json" };
 import { deployInfra, deployWarptoad, fundIfLow, wrap, ZERO_ADDRESS } from "./fixtures.js";
 
-const noUnshieldCommitment = { recipient: 0n, amount: 0n, assetId: 0n };
+const noUnshieldCommitment = unshieldingCommitmentArg(noUnshield());
 const noTarget = { wrapperFactory: ZERO_ADDRESS, wrapperArgs: "0x" as Hex };
 /** MockERC20 ("USD Coin", "USDC", 6) to reuse on a live chain, anyone can mint it. A chain not in here gets a fresh one */
 const MOCK_ERC20: Record<number, Address> = {
@@ -352,7 +353,7 @@ describe("ClaudeLilMessaging", async function () {
 
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [unshieldInput(bobAddress, assetId, 300n), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [unshieldInput(bobAddress, bobAsset, 300n), noUnshield(), noUnshield(), noUnshield()];
         const publicHash = hashPublic({ messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(bob.eddsaKey, publicHash);
 
@@ -394,7 +395,7 @@ describe("ClaudeLilMessaging", async function () {
             roots: { localRoot: localTree.root, localEdgeIndex: edgeIndex, gigaRoot: 0n, gigaEdgeIndex: 0n },
             timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
             unshieldingCommitments: [
-                { recipient: BigInt(bobAddress), amount: 300n, assetId },
+                unshieldingCommitmentArg(unshielding[0]),
                 noUnshieldCommitment,
                 noUnshieldCommitment,
                 noUnshieldCommitment,
