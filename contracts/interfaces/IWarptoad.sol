@@ -9,8 +9,8 @@ interface IWarptoad {
     // stores (msg.sender, wrapperAssetHash) under the assetId they produce, so wallets can find the preimage.
     // called by a wrapper factory when it deploys a wrapper
     function registerAsset(
-        uint256 _firstGigaIndex,
-        uint256 _lastGigaIndex,
+        uint256 _packedGigaRanges0,
+        uint256 _packedGigaRanges1,
         uint256 _wrapperAssetHash
     ) external returns (uint256 _assetId);
 }

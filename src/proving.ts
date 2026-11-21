@@ -8,12 +8,14 @@ import { Noir, type CompiledCircuit, type InputMap } from "@noir-lang/noir_js";
 import type { UltraHonkBackend } from "@aztec/bb.js";
 import { Trees } from "@warptoad/skinny-fat-imt-js";
 import { toHex, type Address, type Hex, type PublicClient } from "viem";
-import { CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH } from "./constants.js";
+import { CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY, GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH } from "./constants.js";
 import {
+    gigaRangeIndexOf,
     hashAssetId,
     hashCircuitComponentStorage,
     hashCommitment,
     hashPreCommitment,
+    unpackGigaRanges,
     type CircuitCompAuthSigInputs,
     type CircuitCompStorage,
     type CircuitSizeFields,
@@ -189,7 +191,9 @@ export function sealedRecipientInput(n: SealedNote): CommitmentRecipientDataInpu
 
 /**
  * a spend slot of the circuit. `asset` is the preimage of `n.assetId`, see assets.ts: the circuit checks it hashes
- * to the note's asset_id and that the leaf's giga index is inside its range. `gigaProof` stays empty for a spend on
+ * to the note's asset_id and that the leaf's giga index is inside one of its ranges. `gigaLeafIndex` is that index:
+ * the giga index of the chain the note was inserted on, so this chain's for a spend on the note's own chain. Throws
+ * if the asset does not trust it, the circuit would reject the spend. `gigaProof` stays empty for a spend on
  * the note's own chain. `ownerKeysHash` is only for someone else's note that a swaptoad order lets you spend: the
  * circuit checks the note's owner hash is this hash on this chain. Your own notes are checked against the `owner`
  * inputs. Fakes only need a nonce
@@ -199,9 +203,14 @@ export function spendInput(
     asset: Asset,
     localProof: MerkleProofInput,
     localEdgeIndex: bigint,
+    gigaLeafIndex: bigint,
     gigaProof: MerkleProofInput = emptyProof(),
     ownerKeysHash: bigint = 0n,
 ): CommitmentSpendProofInput {
+    const gigaRangeIndex = gigaRangeIndexOf(asset, gigaLeafIndex);
+    if (gigaRangeIndex === -1) throw new Error(`giga index ${gigaLeafIndex} is not in any giga index range of asset ${n.assetId}`);
+    // the circuit only unpacks the pack that range is in
+    const gigaPackIndex = Math.floor(gigaRangeIndex / GIGA_RANGES_PER_PACK);
     return {
         commitment: {
             owner_hash: n.ownerHash,
@@ -211,8 +220,10 @@ export function spendInput(
             circuit_comp_storage: [...storageOf(n)],
             asset_id: n.assetId,
             amount: n.amount,
-            first_giga_index: asset.firstGigaIndex,
-            last_giga_index: asset.lastGigaIndex,
+            packed_giga_ranges: [asset.packedGigaRanges0, asset.packedGigaRanges1],
+            giga_pack_index: gigaPackIndex,
+            giga_ranges: unpackGigaRanges(asset).slice(gigaPackIndex * GIGA_RANGES_PER_PACK, (gigaPackIndex + 1) * GIGA_RANGES_PER_PACK),
+            giga_range_index: gigaRangeIndex % GIGA_RANGES_PER_PACK,
             wrapper_id: asset.wrapperId,
         },
         local_proof: localProof,
@@ -226,12 +237,12 @@ export function fakeNote(nonce: bigint): Note {
     return { ownerHash: 0n, sharedNonce: nonce, assetId: 0n, amount: 0n };
 }
 
-/** the asset of a fake slot, never checked by the circuit */
-export const FAKE_ASSET: Asset = { firstGigaIndex: 0n, lastGigaIndex: 0n, wrapperId: 0n };
+/** the asset of a fake slot, never checked by the circuit. Two zero packs are (0, 0) ranges, so giga index 0 is in them */
+export const FAKE_ASSET: Asset = { packedGigaRanges0: 0n, packedGigaRanges1: 0n, wrapperId: 0n };
 
 /** a spend slot that is not a spend. Pairs with `hashFakeNullifier(nonce)` */
 export function fakeSpendInput(nonce: bigint): CommitmentSpendProofInput {
-    return spendInput(fakeNote(nonce), FAKE_ASSET, emptyProof(), 0n);
+    return spendInput(fakeNote(nonce), FAKE_ASSET, emptyProof(), 0n, 0n);
 }
 
 /**
@@ -265,7 +276,7 @@ export function noAuth(): AuthInputs {
 
 /** a recipient slot that is a normal shielded commitment, not an unshield */
 export function noUnshield(): UnshieldingCommitmentInput {
-    return { recipient: 0n, amount: 0n, first_giga_index: 0n, last_giga_index: 0n, asset_id: 0n, wrapper_id: 0n };
+    return { recipient: 0n, amount: 0n, packed_giga_ranges_0: 0n, packed_giga_ranges_1: 0n, asset_id: 0n, wrapper_id: 0n };
 }
 
 /**
@@ -276,8 +287,8 @@ export function unshieldInput(recipient: Address, asset: Asset, amount: bigint):
     return {
         recipient: BigInt(recipient),
         amount,
-        first_giga_index: asset.firstGigaIndex,
-        last_giga_index: asset.lastGigaIndex,
+        packed_giga_ranges_0: asset.packedGigaRanges0,
+        packed_giga_ranges_1: asset.packedGigaRanges1,
         asset_id: hashAssetId(asset),
         wrapper_id: asset.wrapperId,
     };
@@ -288,8 +299,8 @@ export function unshieldingCommitmentArg(u: UnshieldingCommitmentInput) {
     return {
         recipient: u.recipient,
         amount: u.amount,
-        firstGigaIndex: u.first_giga_index,
-        lastGigaIndex: u.last_giga_index,
+        packedGigaRanges0: u.packed_giga_ranges_0,
+        packedGigaRanges1: u.packed_giga_ranges_1,
         assetId: u.asset_id,
         wrapperId: u.wrapper_id,
     };

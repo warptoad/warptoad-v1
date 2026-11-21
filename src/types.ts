@@ -11,7 +11,10 @@ export type ChainConfigContract = ContractReturnType<"ChainConfig">;
  * the preimage of a note's `assetId`, see `hashAssetId` in hashing.ts and assets.ts. A wallet needs it to spend,
  * the blob only carries the hash. `resolveAsset` in assets.ts gets it back from the contracts
  */
-export type Asset = { firstGigaIndex: bigint; lastGigaIndex: bigint; wrapperId: bigint };
+export type Asset = { packedGigaRanges0: bigint; packedGigaRanges1: bigint; wrapperId: bigint };
+
+/** giga indexes an asset trusts commitments from, `first` and `last` included. See `packGigaRanges` in hashing.ts */
+export type GigaIndexRange = { first: bigint; last: bigint };
 
 // ------ what a wallet keeps ------
 
@@ -48,9 +51,17 @@ export type CommitmentProofDataInput = {
     circuit_comp_storage: bigint[];
     asset_id: bigint;
     amount: bigint;
-    /** preimage of `asset_id`, the circuit checks the hash and that the spent leaf's giga index is in the range */
-    first_giga_index: bigint;
-    last_giga_index: bigint;
+    /** preimage of `asset_id` together with `wrapper_id`: the 2 packs of giga index ranges, see `packGigaRanges` */
+    packed_giga_ranges: bigint[];
+    /**
+     * hints. A spend only needs the one range that holds the giga index its leaf was inserted at, so the circuit only
+     * unpacks the pack with that range: `giga_ranges` are the GIGA_RANGES_PER_PACK ranges of
+     * `packed_giga_ranges[giga_pack_index]` and `giga_ranges[giga_range_index]` is the one. Both indexes are u32 in
+     * the circuit, so numbers
+     */
+    giga_pack_index: number;
+    giga_ranges: GigaIndexRange[];
+    giga_range_index: number;
     wrapper_id: bigint;
     /** `hashOwnerKeys` of the note's owner. Only read when swaptoad spends the note for its owner, 0 otherwise */
     owner_keys_hash: bigint;
@@ -78,8 +89,8 @@ export type UnshieldingCommitmentInput = {
     recipient: bigint;
     amount: bigint;
     /** preimage of `asset_id`, public so the contract compares it with the wrapper factory's instead of hashing */
-    first_giga_index: bigint;
-    last_giga_index: bigint;
+    packed_giga_ranges_0: bigint;
+    packed_giga_ranges_1: bigint;
     asset_id: bigint;
     wrapper_id: bigint;
 };

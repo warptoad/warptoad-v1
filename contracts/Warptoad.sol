@@ -59,8 +59,8 @@ struct UnshieldingCommitment {
     uint256 recipient;
     uint256 amount;
     // preimage of `assetId`, the circuit checks the hash so `_unshield` doesn't have to
-    uint256 firstGigaIndex;
-    uint256 lastGigaIndex;
+    uint256 packedGigaRanges0;
+    uint256 packedGigaRanges1;
     uint256 assetId;
     uint256 wrapperId;
 }
@@ -105,6 +105,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
     uint256 public immutable CIRCUIT_SIZE;
     /// @dev roots, indexes, timestamps and public hash. Everything that isn't an array of CIRCUIT_SIZE
     uint256 private constant PUBLIC_INPUTS_HEAD = 8;
+    /// @dev mirrors `GIGA_INDEX_BITS` in circuits/src/constants.nr: a giga index is never more than the giga tree is deep
+    uint256 private constant GIGA_INDEX_BITS = 40;
 
     /// @notice every root the commitment tree ever had, and its size at that time. 0 means unknown root
     mapping(uint256 localRoot => uint256 treeSize) public localRoots;
@@ -237,8 +239,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         // It can also check things in _commitment, but we don't do anything with it and not planning to
         (
             uint256 _wrapperAssetHash,
-            uint256 _firstGigaIndex,
-            uint256 _lastGigaIndex
+            uint256 _packedGigaRanges0,
+            uint256 _packedGigaRanges1
         ) = IWrapperFactory(_wrapperFactory).shield(
                 msg.sender,
                 _amount,
@@ -250,15 +252,16 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         );
 
         uint256 _assetId = Poseidon2.hash_3(
-            _firstGigaIndex,
-            _lastGigaIndex,
+            _packedGigaRanges0,
+            _packedGigaRanges1,
             _wrapperId
         );
         // TODO is this redundant? A wrapper replying "this is my range" to a warptoad it committed to during deployment,
         // and that warptoad instance was never in it's range??
         require(
-            gigaIndex >= _firstGigaIndex && gigaIndex <= _lastGigaIndex,
-            "can't commit to a giga index range in _assetId which is out side of current giga index"
+            _isInGigaRanges(_packedGigaRanges0, gigaIndex) ||
+                _isInGigaRanges(_packedGigaRanges1, gigaIndex),
+            "can't commit to giga index ranges in _assetId which are out side of current giga index"
         );
         uint256 _commitment = Poseidon2.hash_3(
             _preCommitmentHash,
@@ -275,22 +278,40 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
     }
 
     /**
+     * @dev mirrors `check_giga_ranges` in circuits/src/main.nr. `_packedGigaRanges` is one of the 2 packs in an assetId:
+     * 3 ranges, each a first and a last giga index of GIGA_INDEX_BITS, first and last included. The first range sits
+     * in the lowest bits. An unused range has first > last, like (1, 0). Not (0, 0), that one allows giga index 0
+     */
+    function _isInGigaRanges(
+        uint256 _packedGigaRanges,
+        uint256 _gigaIndex
+    ) private pure returns (bool) {
+        uint256 mask = (1 << GIGA_INDEX_BITS) - 1;
+        for (uint256 i = 0; i < 3; i++) {
+            uint256 _first = (_packedGigaRanges >> (i * 2 * GIGA_INDEX_BITS)) & mask;
+            uint256 _last = (_packedGigaRanges >> ((i * 2 + 1) * GIGA_INDEX_BITS)) & mask;
+            if (_gigaIndex >= _first && _gigaIndex <= _last) return true;
+        }
+        return false;
+    }
+
+    /**
      * @notice fills `assetSources` for an asset of the calling wrapper factory. Factories call this when they deploy
      * a wrapper, so `shield` never has to check the slot. The factory is `msg.sender` and goes into the assetId, so a
-     * factory can only ever write slots of its own assets. Lying about its range only breaks its own lookups
+     * factory can only ever write slots of its own assets. Lying about its ranges only breaks its own lookups
      * @return _assetId what notes of this asset carry
      */
     function registerAsset(
-        uint256 _firstGigaIndex,
-        uint256 _lastGigaIndex,
+        uint256 _packedGigaRanges0,
+        uint256 _packedGigaRanges1,
         uint256 _wrapperAssetHash
     ) external returns (uint256 _assetId) {
         uint256 _wrapperId = keccak31Byte(
             abi.encode(msg.sender, _wrapperAssetHash)
         );
         _assetId = Poseidon2.hash_3(
-            _firstGigaIndex,
-            _lastGigaIndex,
+            _packedGigaRanges0,
+            _packedGigaRanges1,
             _wrapperId
         );
         // no slot check: same inputs always give the same values, and only this factory can reach this slot
@@ -421,8 +442,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         // let the wrapper factory handle minting the token
         (
             uint256 _wrapperAssetHash,
-            uint256 _firstGigaIndex,
-            uint256 _lastGigaIndex
+            uint256 _packedGigaRanges0,
+            uint256 _packedGigaRanges1
         ) = IWrapperFactory(_unshieldTarget.wrapperFactory).unShield(
                 _recipient,
                 _unshieldData.amount,
@@ -436,10 +457,10 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         );
 
         // no Poseidon2.hash_3 here like in `shield`: the circuit already proved that
-        // _unshieldData.assetId == poseidon2(firstGigaIndex, lastGigaIndex, wrapperId)
+        // _unshieldData.assetId == poseidon2(packedGigaRanges0, packedGigaRanges1, wrapperId)
         require(
-            _firstGigaIndex == _unshieldData.firstGigaIndex &&
-                _lastGigaIndex == _unshieldData.lastGigaIndex &&
+            _packedGigaRanges0 == _unshieldData.packedGigaRanges0 &&
+                _packedGigaRanges1 == _unshieldData.packedGigaRanges1 &&
                 _wrapperId == _unshieldData.wrapperId,
             "provided asset preimage in UnshieldData does not match"
         );
@@ -522,10 +543,10 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
                 _unshieldingCommitments[i].amount
             );
             publicInputs[unshieldingOffset + i * 6 + 2] = bytes32(
-                _unshieldingCommitments[i].firstGigaIndex
+                _unshieldingCommitments[i].packedGigaRanges0
             );
             publicInputs[unshieldingOffset + i * 6 + 3] = bytes32(
-                _unshieldingCommitments[i].lastGigaIndex
+                _unshieldingCommitments[i].packedGigaRanges1
             );
             publicInputs[unshieldingOffset + i * 6 + 4] = bytes32(
                 _unshieldingCommitments[i].assetId

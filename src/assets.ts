@@ -3,10 +3,10 @@
  *
  *   wrapperAssetHash = keccak31(abi.encode(wrapper, underlying))            WrapperFactory._hashAssetArgs
  *   wrapperId        = keccak31(abi.encode(wrapperFactory, wrapperAssetHash)) Warptoad.shield
- *   assetId          = Poseidon2(firstGigaIndex, lastGigaIndex, wrapperId)    hash_asset_id, the range is the factory's
+ *   assetId          = Poseidon2(packedGigaRanges0, packedGigaRanges1, wrapperId) hash_asset_id, the ranges are the factory's
  *
  * A note only carries `assetId`. Spending needs the preimage, so `resolveAsset` walks it back with eth_calls:
- * Warptoad.assetSources -> factory.gigaIndexRange + factory.wrapperOf -> the wrapper's own metadata.
+ * Warptoad.assetSources -> factory.gigaIndexRanges + factory.wrapperOf -> the wrapper's own metadata.
  * See ENCRYPTED_BLOB_SPEC_DRAFT.md for which chain to ask
  */
 import {
@@ -34,22 +34,22 @@ export function hashWrapperId({ wrapperFactory, wrapperAssetHash }: { wrapperFac
     return keccak31Byte(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [wrapperFactory, wrapperAssetHash]));
 }
 
-/** the asset of `wrapper` as issued by `wrapperFactory`, whose trusted range is [firstGigaIndex, lastGigaIndex] */
+/** the asset of `wrapper` as issued by `wrapperFactory`, whose trusted giga index ranges are the 2 packs, see `packGigaRanges` */
 export function assetOf({
     wrapperFactory,
     wrapper,
     underlying,
-    firstGigaIndex,
-    lastGigaIndex,
+    packedGigaRanges0,
+    packedGigaRanges1,
 }: {
     wrapperFactory: Address;
     wrapper: Address;
     underlying: Address;
-    firstGigaIndex: bigint;
-    lastGigaIndex: bigint;
+    packedGigaRanges0: bigint;
+    packedGigaRanges1: bigint;
 }): Asset {
     const wrapperAssetHash = hashWrapperAssetHash({ wrapper, underlying });
-    return { firstGigaIndex, lastGigaIndex, wrapperId: hashWrapperId({ wrapperFactory, wrapperAssetHash }) };
+    return { packedGigaRanges0, packedGigaRanges1, wrapperId: hashWrapperId({ wrapperFactory, wrapperAssetHash }) };
 }
 
 // ---------- wrapper args ----------
@@ -116,7 +116,7 @@ export function computeWrapperAddress({
 
 /** the views `resolveAsset` needs, so it doesn't depend on hardhat artifacts */
 export const WRAPPER_FACTORY_VIEW_ABI = parseAbi([
-    "function gigaIndexRange() view returns (uint256, uint256)",
+    "function gigaIndexRanges() view returns (uint256, uint256)",
     "function wrapperOf(uint256 wrapperAssetHash) view returns (address)",
 ]);
 export const WRAPPER_ERC20_VIEW_ABI = parseAbi([
@@ -144,11 +144,11 @@ export async function resolveAsset(warptoad: WarptoadContract, publicClient: Pub
     const [wrapperFactory, wrapperAssetHash] = await warptoad.read.assetSources([assetId]);
     if (BigInt(wrapperFactory) === 0n) throw new Error(`assetId ${assetId} is not registered on this chain's Warptoad`);
     const factory = { address: wrapperFactory, abi: WRAPPER_FACTORY_VIEW_ABI } as const;
-    const [[firstGigaIndex, lastGigaIndex], wrapper] = await Promise.all([
-        publicClient.readContract({ ...factory, functionName: "gigaIndexRange" }),
+    const [[packedGigaRanges0, packedGigaRanges1], wrapper] = await Promise.all([
+        publicClient.readContract({ ...factory, functionName: "gigaIndexRanges" }),
         publicClient.readContract({ ...factory, functionName: "wrapperOf", args: [wrapperAssetHash] }),
     ]);
-    const asset: Asset = { firstGigaIndex, lastGigaIndex, wrapperId: hashWrapperId({ wrapperFactory, wrapperAssetHash }) };
+    const asset: Asset = { packedGigaRanges0, packedGigaRanges1, wrapperId: hashWrapperId({ wrapperFactory, wrapperAssetHash }) };
     if (hashAssetId(asset) !== assetId) throw new Error(`Warptoad.assetSources[${assetId}] does not hash back to it`);
     if (BigInt(wrapper) === 0n) throw new Error(`factory ${wrapperFactory} has no wrapper for ${wrapperAssetHash}`);
 

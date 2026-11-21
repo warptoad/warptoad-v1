@@ -20,11 +20,12 @@ interface IWrapperFactory {
         address _to
     ) external returns (address);
 
-    // the giga leaf range this factory trusts, baked into every assetId of this factory. See Warptoad.registerAsset
-    function gigaIndexRange()
+    // the giga leaf ranges this factory trusts, baked into every assetId of this factory. See Warptoad.registerAsset
+    // 2 packs of 3 ranges each, see Warptoad._isInGigaRanges for how they are packed
+    function gigaIndexRanges()
         external
         view
-        returns (uint256 _firstGigaIndex, uint256 _lastGigaIndex);
+        returns (uint256 _packedGigaRanges0, uint256 _packedGigaRanges1);
 
     // the wrapper behind a `_wrapperAssetHash` returned by shield/unShield, address(0) if this factory never deployed it
     function wrapperOf(
@@ -35,11 +36,11 @@ interface IWrapperFactory {
         address _from,
         uint256 _amount,
         bytes memory _wrapperArgs
-    ) external returns (uint256 _wrapperAssetHash, uint256 _firstGigaIndex, uint256 _lastGigaIndex);
+    ) external returns (uint256 _wrapperAssetHash, uint256 _packedGigaRanges0, uint256 _packedGigaRanges1);
 
     function unShield(
         address _recipient,
         uint256 _amount,
         bytes memory _wrapperArgs
-    ) external returns (uint256 _wrapperAssetHash, uint256 _firstGigaIndex, uint256 _lastGigaIndex);
+    ) external returns (uint256 _wrapperAssetHash, uint256 _packedGigaRanges0, uint256 _packedGigaRanges1);
 }

@@ -119,7 +119,7 @@ describe("ClaudesLilSwapToadCancel", async function () {
                 }),
                 actual_amount_recipient_commitments: 1,
                 spend_commitments: [
-                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex),
+                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2005)),
                     fakeSpendInput(nonce(2006)),
                     fakeSpendInput(nonce(2007)),

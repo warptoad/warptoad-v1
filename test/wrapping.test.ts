@@ -34,7 +34,7 @@ describe("Warptoad contracts", async function () {
 
     let infra: Infra;
     let d: Deployment;
-    /** [first, last] giga index range the factory bakes into every assetId, 0..0 until it gets a real one */
+    /** the 2 packs of giga index ranges the factory bakes into every assetId, both 0 until it gets real ones */
     let range: readonly [bigint, bigint];
 
     before(async () => {
@@ -43,12 +43,12 @@ describe("Warptoad contracts", async function () {
 
     beforeEach(async () => {
         d = await deployWarptoad(viem, infra);
-        range = await d.factory.read.gigaIndexRange();
+        range = await d.factory.read.gigaIndexRanges();
     });
 
     /** the asset a wrapper of `underlying` issued by this deployment's factory has */
     function assetFor(wrapper: Address, underlying: Address) {
-        return assetOf({ wrapperFactory: d.factory.address, wrapper, underlying, firstGigaIndex: range[0], lastGigaIndex: range[1] });
+        return assetOf({ wrapperFactory: d.factory.address, wrapper, underlying, packedGigaRanges0: range[0], packedGigaRanges1: range[1] });
     }
 
     async function usdc() {
@@ -428,7 +428,7 @@ describe("Warptoad contracts", async function () {
         let now: bigint;
 
         const zeros = () => new Array<bigint>(CIRCUIT_SIZE).fill(0n);
-        const noUnshield = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ recipient: 0n, amount: 0n, firstGigaIndex: 0n, lastGigaIndex: 0n, assetId: 0n, wrapperId: 0n }));
+        const noUnshield = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ recipient: 0n, amount: 0n, packedGigaRanges0: 0n, packedGigaRanges1: 0n, assetId: 0n, wrapperId: 0n }));
         const noTargets = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ wrapperFactory: ZERO_ADDRESS as Address, wrapperArgs: "0x" as Hex }));
 
         /** everything valid except the proof, so each test breaks one thing */
@@ -454,7 +454,7 @@ describe("Warptoad contracts", async function () {
 
         it("lays out the public inputs in the circuit's order", async () => {
             const unshielding = noUnshield();
-            unshielding[1] = { recipient: 0x11n, amount: 0x12n, firstGigaIndex: 0x13n, lastGigaIndex: 0x14n, assetId: 0x15n, wrapperId: 0x16n };
+            unshielding[1] = { recipient: 0x11n, amount: 0x12n, packedGigaRanges0: 0x13n, packedGigaRanges1: 0x14n, assetId: 0x15n, wrapperId: 0x16n };
             const nullifiers = zeros();
             nullifiers[2] = 0x22n;
             const recipients = zeros();
@@ -481,7 +481,7 @@ describe("Warptoad contracts", async function () {
             const messageHashes = messages.map((m) => keccak31Byte(m)) as CircuitSizeFields;
             const publicHash = hashPublic({
                 messageHashes,
-                unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, first_giga_index: u.firstGigaIndex, last_giga_index: u.lastGigaIndex, asset_id: u.assetId, wrapper_id: u.wrapperId })),
+                unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, packed_giga_ranges_0: u.packedGigaRanges0, packed_giga_ranges_1: u.packedGigaRanges1, asset_id: u.assetId, wrapper_id: u.wrapperId })),
                 nullifiers: nullifiers as CircuitSizeFields,
                 recipientCommitmentHashes: recipients as CircuitSizeFields,
             });

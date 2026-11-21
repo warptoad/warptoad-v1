@@ -9,8 +9,8 @@
  */
 import { poseidon2Hash } from "@zkpassport/poseidon2";
 import { encodeAbiParameters, keccak256, type Hex } from "viem";
-import { FAKE_COMMITMENT_DOMAIN, FAKE_NULLIFIER_DOMAIN } from "./constants.js";
-import type { UnshieldingCommitmentInput } from "./types.js";
+import { FAKE_COMMITMENT_DOMAIN, FAKE_NULLIFIER_DOMAIN, GIGA_INDEX_BITS, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK, GIGA_RANGES_SIZE } from "./constants.js";
+import type { GigaIndexRange, UnshieldingCommitmentInput } from "./types.js";
 
 /** mirror of `Warptoad.keccak31Byte`: keccak with the last byte dropped, so it fits in a 254 bit field */
 export function keccak31Byte(data: Hex): bigint {
@@ -150,7 +150,7 @@ export function hashPublic({
             [
                 messageHashes,
                 unshieldingCommitments.map(function (u) {
-                    return [u.recipient, u.amount, u.first_giga_index, u.last_giga_index, u.asset_id, u.wrapper_id] as const;
+                    return [u.recipient, u.amount, u.packed_giga_ranges_0, u.packed_giga_ranges_1, u.asset_id, u.wrapper_id] as const;
                 }),
                 nullifiers,
                 recipientCommitmentHashes,
@@ -160,20 +160,83 @@ export function hashPublic({
 }
 
 /**
- * `hash_asset_id`: Poseidon2([first_giga_index, last_giga_index, wrapper_id]), mirrored in `Warptoad.shield`.
- * The range is the giga leaves the wrapper factory trusts, `wrapperId` is keccak31Byte(factory, wrapperAssetHash),
- * see assets.ts. Spending a note needs this preimage, not just the hash
+ * `hash_asset_id`: Poseidon2([packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id]), mirrored in `Warptoad.shield`.
+ * The packs are the giga leaves the wrapper factory trusts, see `packGigaRanges`. `wrapperId` is
+ * keccak31Byte(factory, wrapperAssetHash), see assets.ts. Spending a note needs this preimage, not just the hash
  */
 export function hashAssetId({
-    firstGigaIndex,
-    lastGigaIndex,
+    packedGigaRanges0,
+    packedGigaRanges1,
     wrapperId,
 }: {
-    firstGigaIndex: bigint;
-    lastGigaIndex: bigint;
+    packedGigaRanges0: bigint;
+    packedGigaRanges1: bigint;
     wrapperId: bigint;
 }): bigint {
-    return poseidon2Hash([firstGigaIndex, lastGigaIndex, wrapperId]);
+    return poseidon2Hash([packedGigaRanges0, packedGigaRanges1, wrapperId]);
+}
+
+/** a range no giga index is in: first > last. Not (0, 0), that one allows giga index 0 */
+export const UNUSED_GIGA_RANGE: GigaIndexRange = Object.freeze({ first: 1n, last: 0n });
+
+/**
+ * `pack_giga_ranges`: up to GIGA_RANGES_SIZE ranges into the 2 fields that go in an assetId, missing ones are filled
+ * with `UNUSED_GIGA_RANGE`. A pack is 3 ranges, each a first and a last giga index of GIGA_INDEX_BITS, the first
+ * range in the lowest bits:
+ *
+ *   | first_0 | last_0 | first_1 | last_1 | first_2 | last_2 |    <- first_0 is the lowest 40 bits
+ */
+export function packGigaRanges(ranges: GigaIndexRange[]): [bigint, bigint] {
+    if (ranges.length > GIGA_RANGES_SIZE) throw new Error(`${ranges.length} giga index ranges, an assetId takes ${GIGA_RANGES_SIZE}`);
+    const padded = [...ranges, ...new Array<GigaIndexRange>(GIGA_RANGES_SIZE - ranges.length).fill(UNUSED_GIGA_RANGE)];
+    const packs: bigint[] = [];
+    for (let pack = 0; pack < GIGA_RANGE_PACKS; pack++) {
+        let packed = 0n;
+        for (let i = 0; i < GIGA_RANGES_PER_PACK; i++) {
+            const { first, last } = padded[pack * GIGA_RANGES_PER_PACK + i];
+            for (const index of [first, last]) {
+                if (index < 0n || index >> BigInt(GIGA_INDEX_BITS) !== 0n) throw new Error(`giga index ${index} does not fit in ${GIGA_INDEX_BITS} bits`);
+            }
+            packed |= first << BigInt(2 * i * GIGA_INDEX_BITS);
+            packed |= last << BigInt((2 * i + 1) * GIGA_INDEX_BITS);
+        }
+        packs.push(packed);
+    }
+    return [packs[0], packs[1]];
+}
+
+/**
+ * `packGigaRanges` backwards, always GIGA_RANGES_SIZE ranges. Throws on a pack with bits above its 6 numbers set:
+ * the circuit can never produce that pack, so an asset with it can't be spent
+ */
+export function unpackGigaRanges({ packedGigaRanges0, packedGigaRanges1 }: { packedGigaRanges0: bigint; packedGigaRanges1: bigint }): GigaIndexRange[] {
+    const mask = (1n << BigInt(GIGA_INDEX_BITS)) - 1n;
+    const ranges: GigaIndexRange[] = [];
+    for (const packed of [packedGigaRanges0, packedGigaRanges1]) {
+        if (packed >> BigInt(2 * GIGA_RANGES_PER_PACK * GIGA_INDEX_BITS) !== 0n) throw new Error(`packed giga ranges ${packed} have bits set above the ${GIGA_RANGES_PER_PACK} ranges`);
+        for (let i = 0; i < GIGA_RANGES_PER_PACK; i++) {
+            ranges.push({
+                first: (packed >> BigInt(2 * i * GIGA_INDEX_BITS)) & mask,
+                last: (packed >> BigInt((2 * i + 1) * GIGA_INDEX_BITS)) & mask,
+            });
+        }
+    }
+    return ranges;
+}
+
+/**
+ * which of an asset's ranges holds `gigaIndex`, -1 if none does. This is the `giga_range_index` hint a spend gives the
+ * circuit, see `check_giga_ranges`
+ */
+export function gigaRangeIndexOf(asset: { packedGigaRanges0: bigint; packedGigaRanges1: bigint }, gigaIndex: bigint): number {
+    return unpackGigaRanges(asset).findIndex(function (r) {
+        return r.first <= gigaIndex && gigaIndex <= r.last;
+    });
+}
+
+/** is `gigaIndex` in one of the ranges an asset trusts */
+export function isInGigaRanges(asset: { packedGigaRanges0: bigint; packedGigaRanges1: bigint }, gigaIndex: bigint): boolean {
+    return gigaRangeIndexOf(asset, gigaIndex) !== -1;
 }
 
 /**

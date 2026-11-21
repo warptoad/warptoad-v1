@@ -119,3 +119,15 @@ Forcing one taker per lock would let a taker grief by never filling, costing the
 ### Non-issues
 
 - A taker unshielding the outputs of a fill looks exactly like any other unshield.
+
+## Extra save checks
+
+Not privacy, but lost funds. The circuit and contracts do not check these, a wrong value only hurts the user's own notes.
+An asset only trusts the giga indexes in its ranges (up to 6 of them, packed into the `asset_id` preimage).
+
+- **When making a note** (`shield` or a transfer): the `giga_index` inside `owner_hash` must be in one of the asset's ranges.
+  If it is not, the note can only be spent on a chain the asset does not trust and the funds are stuck.
+  A sender can only check this when they pick the index themselves (they were given `owner_keys_hash`).
+  A wallet that hands out a finished `owner_hash` has to check it before sharing it.
+- **When building a spend**: `current_giga_index` must be in a range of every asset being spent.
+  The circuit accepts the spend anyway, but every new note lands in a tree that asset never trusts and can't be spent again.

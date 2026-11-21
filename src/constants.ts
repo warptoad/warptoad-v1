@@ -24,6 +24,13 @@ export const CIRCUIT_COMP_STORAGE_EMPTY_HASH: bigint = poseidon2Hash([
 // no tree resets: at ~12M leaves/day 2^40 lasts ~250 years, quantum breaks bn254 first
 export const MAX_TREE_DEPTH = 40;
 
+// asset_id = poseidon2(packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id), see `packGigaRanges` in hashing.ts
+// a giga index is never more than MAX_TREE_DEPTH bits, so one field fits 3 ranges: 6 numbers of 40 bits
+export const GIGA_INDEX_BITS = MAX_TREE_DEPTH;
+export const GIGA_RANGES_PER_PACK = 3;
+export const GIGA_RANGE_PACKS = 2;
+export const GIGA_RANGES_SIZE = GIGA_RANGES_PER_PACK * GIGA_RANGE_PACKS;
+
 /** ascii "JOIN_SPLIT", right-aligned in 32 bytes */
 export const JOIN_SPLIT_SELECTOR =
     0x000000000000000000000000000000000000000000004a4f494e5f53504c4954n;

@@ -12,7 +12,8 @@ use crate::hashing::{
 
 use crate::constants::{
     CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY_HASH, CIRCUIT_COMP_STORAGE_SIZE,
-    CIRCUIT_SIZE, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH, NON_CIRCUIT_COMP_AUTH_INPUTS,
+    CIRCUIT_SIZE, GIGA_INDEX_BITS, GIGA_INDEX_SHIFT, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK,
+    JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH, NON_CIRCUIT_COMP_AUTH_INPUTS,
     SWAP_TOAD_ORDER_SIZE, SWAP_TOAD_SELECTOR,
 };
 use eddsa::eddsa_verify;
@@ -28,12 +29,59 @@ fn proof_local_root_to_giga_root<let MAX_DEPTH: u32>(
     leaf_and_index_to_root(proof, giga_leaf, giga_edge_index)
 }
 
-fn check_giga_range(first_giga_index: Field, last_giga_index: Field, giga_index: Field) {
+// packs 3 ranges the way they sit inside one of the 2 packs of the asset_id, see GIGA_INDEX_BITS in constants.nr
+// @WARNING every first and last gets range constrained to GIGA_INDEX_BITS here. Without that 2 different sets of
+// ranges can pack into the same Field, and then the pack says nothing about which ranges it trusts!
+fn pack_giga_ranges(ranges: [GigaIndexRange; GIGA_RANGES_PER_PACK]) -> Field {
+    let mut packed: Field = 0;
+    let mut shift: Field = 1;
+    for i in 0..GIGA_RANGES_PER_PACK {
+        ranges[i].first.assert_max_bit_size::<GIGA_INDEX_BITS>();
+        ranges[i].last.assert_max_bit_size::<GIGA_INDEX_BITS>();
+        packed += ranges[i].first * shift;
+        shift *= GIGA_INDEX_SHIFT;
+        packed += ranges[i].last * shift;
+        shift *= GIGA_INDEX_SHIFT;
+    }
+    packed
+}
+
+// giga_index has to be inside one of the ranges of the asset_id, first and last included
+// a spend only reads 1 range. So the prover only unpacks the pack that has it: `ranges` are the 3 ranges of
+// packed_giga_ranges[pack_index], and ranges[range_index] is the one giga_index is in.
+// The other pack goes into the asset_id hash as is, nobody looks inside
+// way cheaper then Field.lt: everything is GIGA_INDEX_BITS so the casts to u64 are free
+fn check_giga_ranges(
+    packed_giga_ranges: [Field; GIGA_RANGE_PACKS],
+    pack_index: u32,
+    ranges: [GigaIndexRange; GIGA_RANGES_PER_PACK],
+    range_index: u32,
+    giga_index: Field,
+) {
     assert(
-        greater_or_equal(giga_index, first_giga_index),
-        "gigaProof index below first_giga_index",
+        pack_index < GIGA_RANGE_PACKS,
+        "giga_pack_index does not point at one of the packs of giga index ranges",
     );
-    assert(lower_or_equal(giga_index, last_giga_index), "gigaProof index above last_giga_index");
+    // constraint the unpacked range is part of packed_giga_ranges
+    assert(
+        pack_giga_ranges(ranges) == packed_giga_ranges[pack_index],
+        "giga_ranges are not the ranges packed in packed_giga_ranges[giga_pack_index]",
+    );
+    assert(
+        range_index < GIGA_RANGES_PER_PACK,
+        "giga_range_index does not point at one of the giga index ranges",
+    );
+    let range: GigaIndexRange = ranges[range_index];
+    // they are GIGA_INDEX_BITS already, see pack_giga_ranges. But the compiler lost track of that at the runtime index above
+    // and then the casts below are not free anymore
+    range.first.assert_max_bit_size::<GIGA_INDEX_BITS>();
+    range.last.assert_max_bit_size::<GIGA_INDEX_BITS>();
+    giga_index.assert_max_bit_size::<GIGA_INDEX_BITS>();
+    let index: u64 = giga_index as u64;
+    assert(
+        ((range.first as u64) <= index) & (index <= (range.last as u64)),
+        "giga index is not in the giga index range that giga_range_index points at",
+    );
 }
 
 fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
@@ -69,9 +117,15 @@ fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
                 spend_commitment.local_edge_index,
             );
 
+            // hash_asset_id below takes exactly 2 packs. With more packs the extra ones would not be in the asset_id
+            // and a prover can put any range they want in there. So no bumping GIGA_RANGE_PACKS without fixing the hash!
+            std::static_assert(
+                GIGA_RANGE_PACKS == 2,
+                "hash_asset_id takes exactly 2 packs of giga ranges",
+            );
             let hashed_asset_id: Field = hash_asset_id(
-                spend_commitment.commitment.first_giga_index,
-                spend_commitment.commitment.last_giga_index,
+                spend_commitment.commitment.packed_giga_ranges[0],
+                spend_commitment.commitment.packed_giga_ranges[1],
                 spend_commitment.commitment.wrapper_id,
             );
             assert(spend_commitment.commitment.asset_id == hashed_asset_id, "incorrect asset_id");
@@ -79,8 +133,8 @@ fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
             // this blocks bad actors exploiting a infinite mint bug, where they could just make a new giga_leaf
             // and put anything they want in there. Like asset_id of warptoadETH and then set the amount to way too much! :0
             // They can still do that, but the circuit will never treat it as spendable since that asset_id also needs
-            // the giga index range set by the wrapper factory.
-            // And the wrapper factory only trust it's own range of indexes. Where only wrapperFactory can update the leaf
+            // the giga index ranges set by the wrapper factory.
+            // And the wrapper factory only trust it's own ranges of indexes. Where only wrapperFactory can update the leaf
 
             // this checks if proof is on same chain, in which case we skip giga_root checks
             if (proven_commitments[index].local_root == local_root) {
@@ -101,9 +155,11 @@ fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
                 );
                 proven_commitments[index].giga_leaf_index = spend_commitment.giga_proof.index;
             }
-            check_giga_range(
-                spend_commitment.commitment.first_giga_index,
-                spend_commitment.commitment.last_giga_index,
+            check_giga_ranges(
+                spend_commitment.commitment.packed_giga_ranges,
+                spend_commitment.commitment.giga_pack_index,
+                spend_commitment.commitment.giga_ranges,
+                spend_commitment.commitment.giga_range_index,
                 proven_commitments[index].giga_leaf_index,
             );
             proven_commitments[index].amount = spend_commitment.commitment.amount;
@@ -142,10 +198,6 @@ fn lower_or_equal(a: Field, b: Field) -> bool {
     !b.lt(a)
 }
 
-fn greater_or_equal(a: Field, b: Field) -> bool {
-    !a.lt(b)
-}
-
 struct CommitmentProofData {
     owner_hash: Field,
     owner_keys_hash: Field,
@@ -157,9 +209,20 @@ struct CommitmentProofData {
     circuit_comp_storage: [Field; CIRCUIT_COMP_STORAGE_SIZE],
     asset_id: Field,
     amount: Field,
-    first_giga_index: Field,
-    last_giga_index: Field,
+    // preimage of asset_id, together with wrapper_id. Each one is 3 giga index ranges, see pack_giga_ranges
+    packed_giga_ranges: [Field; GIGA_RANGE_PACKS],
+    // hints, see check_giga_ranges: which pack has the range with the giga index this commitment was inserted at,
+    // that pack unpacked, and which range in it
+    giga_pack_index: u32,
+    giga_ranges: [GigaIndexRange; GIGA_RANGES_PER_PACK],
+    giga_range_index: u32,
     wrapper_id: Field,
+}
+
+// first and last are both included. Unused is first > last, like (1, 0)
+pub struct GigaIndexRange {
+    first: Field,
+    last: Field,
 }
 
 struct CommitmentRecipientData {
@@ -221,8 +284,8 @@ pub struct UnshieldingCommitment {
     amount: Field,
     // preimage of asset_id is public too. So the contract can skip the poseidon2 hash and just compare these
     // with what the wrapper factory returns
-    first_giga_index: Field,
-    last_giga_index: Field,
+    packed_giga_ranges_0: Field,
+    packed_giga_ranges_1: Field,
     asset_id: Field,
     wrapper_id: Field,
 }
@@ -443,11 +506,11 @@ fn main(
                 assert(
                     unshielding_commitment.asset_id
                         == hash_asset_id(
-                            unshielding_commitment.first_giga_index,
-                            unshielding_commitment.last_giga_index,
+                            unshielding_commitment.packed_giga_ranges_0,
+                            unshielding_commitment.packed_giga_ranges_1,
                             unshielding_commitment.wrapper_id,
                         ),
-                    "unshielding_commitment asset_id does not match its first_giga_index, last_giga_index and wrapper_id",
+                    "unshielding_commitment asset_id does not match its packed_giga_ranges and wrapper_id",
                 );
                 // note: sender does not usually know what pub_key the owner_hash has, we could add it so we can have more natural reading code
                 // where the unshielding public ethereum address is stored where normally we store the pub spending key

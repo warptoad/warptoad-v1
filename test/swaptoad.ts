@@ -206,8 +206,8 @@ export async function setupToken(
     await w.send(token.write.approve([w.factory.address, amount], { account: holder.wallet.account }));
     const wrapper = await wrap(w.viem, w, token.address, amount, holderAddress, holderAddress);
 
-    const [firstGigaIndex, lastGigaIndex] = await w.factory.read.gigaIndexRange();
-    const asset = assetOf({ wrapperFactory: w.factory.address, wrapper: wrapper.address, underlying: token.address, firstGigaIndex, lastGigaIndex });
+    const [packedGigaRanges0, packedGigaRanges1] = await w.factory.read.gigaIndexRanges();
+    const asset = assetOf({ wrapperFactory: w.factory.address, wrapper: wrapper.address, underlying: token.address, packedGigaRanges0, packedGigaRanges1 });
     return { token, wrapper, asset, id: hashAssetId(asset), args: encodeWrapperArgs({ wrapper: wrapper.address, underlying: token.address }) };
 }
 
@@ -367,7 +367,7 @@ export async function unshieldAndUnwrap(w: SwapToadWorld, side: TokenSide, note:
             }),
             actual_amount_recipient_commitments: 1,
             spend_commitments: [
-                spendInput(note, side.asset, localProof, edgeIndex),
+                spendInput(note, side.asset, localProof, edgeIndex, w.gigaIndex),
                 fakeSpendInput(w.nonce(n + 4)),
                 fakeSpendInput(w.nonce(n + 5)),
                 fakeSpendInput(w.nonce(n + 6)),

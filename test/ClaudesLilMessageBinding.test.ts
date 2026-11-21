@@ -102,7 +102,7 @@ describe("ClaudesLilMessageBinding", async function () {
                 }),
                 actual_amount_recipient_commitments: 1,
                 spend_commitments: [
-                    spendInput(deposit, usdc.asset, depositProof, edgeIndex),
+                    spendInput(deposit, usdc.asset, depositProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2005)),
                     fakeSpendInput(nonce(2006)),
                     fakeSpendInput(nonce(2007)),

@@ -20,8 +20,8 @@ global GIGA_LEAF_DOMAIN: Field = 0x000000000000000000000000000000000000000000000
  * without knowing                |             /  asset_id  amount
  * their chain or pubKey       pre_commitment_hash          \                                
  *         \                  /   |      \        \          \                            
- *        ----owner_hash-------  shared_  CIRCUIT_ \   wraptoad.sol -> poseidon2(firstGigaIndex,lastGigaIndex, wrapperId )                  # for permissioned shielded minting, we should do poseidon here so circuit can do it. + we need to tell wrapperFactoryAddr that it was minted in shielded (so you can block unwrapping), maybe timestamp the mint in asset_id so wrapper factory can refuse unshields of mints passed a time window. Also kind of need a account based note to track total amount minted, 
- *        /               |       nonce   CONTRACT  \                                                               \                       |                                 # for permissionless / ico / payed mints/ we need a different way of thinking. 1. Shielded pay + commit to future time stamp. 2. read randao at that time stamp + mint + commitment has timestamp, then offchain + wrapperFactory derives attribute from that randao as seed.
+ *        ----owner_hash-------  shared_  CIRCUIT_ \   wraptoad.sol -> poseidon2(packedGigaRanges0,packedGigaRanges1, wrapperId )          # for permissioned shielded minting, we should do poseidon here so circuit can do it. + we need to tell wrapperFactoryAddr that it was minted in shielded (so you can block unwrapping), maybe timestamp the mint in asset_id so wrapper factory can refuse unshields of mints passed a time window. Also kind of need a account based note to track total amount minted, 
+ *        /               |       nonce   CONTRACT  \                                                                    \                       |                                 # for permissionless / ico / payed mints/ we need a different way of thinking. 1. Shielded pay + commit to future time stamp. 2. read randao at that time stamp + mint + commitment has timestamp, then offchain + wrapperFactory derives attribute from that randao as seed.
  * owner_key_hash    giga_index      |              circuit_component_storage_hash           wraptoad.sol -> keccak(wrapperFactoryAddr,_wrapperAssetHash)        
  *     /        \                  to blind         ||        |         |                                                                    |
  * pub_key_     nullifier_secret   commitment     auth_   auth_     shared_                                                          wrapperfactory.sol -> erc20=keccak(wrapperAddr,underlyingAddr), erc721=keccak(wrapperAddr,underlyingAddr, id)
@@ -136,6 +136,7 @@ pub fn hash_fake_commitment(nonce: Field) -> Field {
     Poseidon2::hash([nonce, FAKE_COMMITMENT_DOMAIN], 2)
 }
 
-pub fn hash_asset_id(first_giga_index: Field, last_giga_index: Field, wrapper_id: Field) -> Field {
-    Poseidon2::hash([first_giga_index, last_giga_index, wrapper_id], 3)
+// the 2 packs are the 6 giga index ranges this asset trusts, see GIGA_INDEX_BITS in constants.nr
+pub fn hash_asset_id(packed_giga_ranges_0: Field, packed_giga_ranges_1: Field, wrapper_id: Field) -> Field {
+    Poseidon2::hash([packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id], 3)
 }

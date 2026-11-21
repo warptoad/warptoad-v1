@@ -138,8 +138,8 @@ describe("ClaudesLilHappyPath", async function () {
     it("1. alice wraps and shields 400", async () => {
         wrapper = await wrap(viem, d,token.address, 1000n, aliceWallet.account.address, aliceWallet.account.address);
         wrapperArgs = encodeWrapperArgs({ wrapper: wrapper.address, underlying: token.address });
-        const [firstGigaIndex, lastGigaIndex] = await d.factory.read.gigaIndexRange();
-        asset = assetOf({ wrapperFactory: d.factory.address, wrapper: wrapper.address, underlying: token.address, firstGigaIndex, lastGigaIndex });
+        const [packedGigaRanges0, packedGigaRanges1] = await d.factory.read.gigaIndexRanges();
+        asset = assetOf({ wrapperFactory: d.factory.address, wrapper: wrapper.address, underlying: token.address, packedGigaRanges0, packedGigaRanges1 });
         assetId = hashAssetId(asset);
 
         aliceDeposit = { ownerHash: alice.ownerHash, sharedNonce: 1001n, assetId, amount: 400n };
@@ -199,7 +199,7 @@ describe("ClaudesLilHappyPath", async function () {
                 }),
                 actual_amount_recipient_commitments: 2,
                 spend_commitments: [
-                    spendInput(aliceDeposit, asset, localProof, edgeIndex),
+                    spendInput(aliceDeposit, asset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(2005n),
                     fakeSpendInput(2006n),
                     fakeSpendInput(2007n),
@@ -289,7 +289,7 @@ describe("ClaudesLilHappyPath", async function () {
                 }),
                 actual_amount_recipient_commitments: 1,
                 spend_commitments: [
-                    spendInput(bobNote, asset, localProof, edgeIndex),
+                    spendInput(bobNote, asset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(3004n),
                     fakeSpendInput(3005n),
                     fakeSpendInput(3006n),

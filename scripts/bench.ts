@@ -279,7 +279,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
             priv_in: {
                 recipient_commitments: recipients.map((r) => recipientInput(r)),
                 actual_amount_recipient_commitments: outs.length,
-                spend_commitments: [spendInput(spent, side.asset, localProof, edgeIndex), ...fakeSpendNonces.map((k) => fakeSpendInput(k))],
+                spend_commitments: [spendInput(spent, side.asset, localProof, edgeIndex, gigaIndex), ...fakeSpendNonces.map((k) => fakeSpendInput(k))],
                 actual_amount_spend_commitments: 1,
                 owner: { pub_key: owner.pubKey, nullifier_secret: owner.nullifierSecret, signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S } },
                 auth: noAuth(),
@@ -353,8 +353,8 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
                 recipient_commitments: [sealedRecipientInput(change), sealedRecipientInput(payment), recipientInput(bobChange.note), recipientInput(bobUsdc.note)],
                 actual_amount_recipient_commitments: 4,
                 spend_commitments: [
-                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex, emptyProof(), offered.owner.ownerKeysHash),
-                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex),
+                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex, gigaIndex, emptyProof(), offered.owner.ownerKeysHash),
+                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(5060)),
                     fakeSpendInput(nonce(5061)),
                 ],
@@ -458,6 +458,21 @@ const gates = JSON.parse(execFileSync("bb", ["gates", "-b", CIRCUIT_PATH], { enc
 };
 const vkHash = readFileSync("circuits/target/vk_hash").toString("hex");
 
+// the prover pays for the padded size, not the gate count. So what matters is how far the circuit is from the next
+// power of two (prove time and memory ~double) and from the previous one (~halve).
+// the vk's first field is log2 of the padded size, that is the one bb really used
+const paddedLog2 = readFileSync(VK_PATH)[31];
+// bb pads `gates + BB_PADDING_ROWS` up to a power of two, not just the gates `bb gates` reports. Found by growing a
+// test circuit one gate at a time over 3 powers of two, with and without lookup tables: bb 5.0.0-nightly.20260523, -t evm
+const BB_PADDING_ROWS = 5;
+assert.equal(
+    paddedLog2,
+    Math.ceil(Math.log2(gates.circuit_size + BB_PADDING_ROWS)),
+    "the vk's padded size is not what BB_PADDING_ROWS predicts, bb changed how it pads. Find the new value, the two gate budgets below are off",
+);
+const gatesLeft = 2 ** paddedLog2 - BB_PADDING_ROWS - gates.circuit_size;
+const gatesToCut = gates.circuit_size - (2 ** (paddedLog2 - 1) - BB_PADDING_ROWS);
+
 type BuildInfo = { solcLongVersion: string; input: { settings: { optimizer?: { enabled?: boolean; runs?: number }; viaIR?: boolean; evmVersion?: string } } };
 const buildInfos = new Map<string, BuildInfo>();
 function buildInfo(id: string): BuildInfo {
@@ -504,10 +519,23 @@ CIRCUIT_SIZE ${CIRCUIT_SIZE}, MAX_TREE_DEPTH ${MAX_TREE_DEPTH}. nargo ${firstLin
 bb.js ${packageVersion("@aztec/bb.js")}, noir_js ${packageVersion("@noir-lang/noir_js")}
 
 ${table(
-    ["ACIR opcodes", "gates", "padded to", "proof", "public inputs", "vk hash"],
-    ["---:", "---:", "---:", "---:", "---:", "---"],
-    [[n(gates.acir_opcodes), n(gates.circuit_size), `2^${Math.ceil(Math.log2(gates.circuit_size))}`, `${n(rows[0].proofBytes)} bytes`, String(rows[0].publicInputs), `\`${vkHash.slice(0, 16)}\``]],
+    ["ACIR opcodes", "gates", "padded to", `gates left before 2^${paddedLog2 + 1}`, `gates to cut for 2^${paddedLog2 - 1}`, "proof", "public inputs", "vk hash"],
+    ["---:", "---:", "---:", "---:", "---:", "---:", "---:", "---"],
+    [[
+        n(gates.acir_opcodes),
+        n(gates.circuit_size),
+        n(2 ** paddedLog2),
+        n(gatesLeft),
+        n(gatesToCut),
+        `${n(rows[0].proofBytes)} bytes`,
+        String(rows[0].publicInputs),
+        `\`${vkHash.slice(0, 16)}\``,
+    ]],
 )}
+
+${n(gatesToCut)} gates less till ~2x shorter proof time.
+
+${n(gatesLeft)} gates more till ~2x longer proof time.
 
 ## Gas
 
@@ -552,3 +580,4 @@ const sorted = [...machines.keys()].sort().map((k) => machines.get(k)!);
 writeFileSync(BENCH_FILE, `${shared}\n${sorted.join("\n\n")}\n`);
 console.log(`\nwrote ${BENCH_FILE}, section "${machine}"\n`);
 console.log(section);
+console.log(`\n${n(gatesToCut)} gates less till ~2x shorter proof time.\n${n(gatesLeft)} gates more till ~2x longer proof time.`);

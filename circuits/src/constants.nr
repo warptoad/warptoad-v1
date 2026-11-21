@@ -40,6 +40,18 @@ pub global CIRCUIT_COMP_STORAGE_EMPTY_HASH: Field =
 // to match aztec note_hash_tree, also we need to put edge index at 2**40 - 1 there
 // no tree resets: at ~12M leaves/day 2^40 lasts ~250 years, quantum breaks bn254 first
 pub global MAX_TREE_DEPTH: u32 = 40;
+
+// asset_id = poseidon2(packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id)
+// a giga index is never more then MAX_TREE_DEPTH bits. So one Field fits 3 ranges: 6 numbers of 40 bits = 240 bits
+//   | first_0 | last_0 | first_1 | last_1 | first_2 | last_2 |     <- first_0 sits in the lowest 40 bits
+// 2 packs + wrapper_id is exactly what poseidon2 absorbs in 1 permutation. So 6 ranges for the price of 1 hash
+// an unused range is first > last, like (1, 0). NOT (0, 0), that one allows giga index 0!
+pub global GIGA_INDEX_BITS: u32 = MAX_TREE_DEPTH;
+// 2^GIGA_INDEX_BITS
+pub global GIGA_INDEX_SHIFT: Field = 0x10000000000;
+pub global GIGA_RANGES_PER_PACK: u32 = 3;
+pub global GIGA_RANGE_PACKS: u32 = 2;
+pub global GIGA_RANGES_SIZE: u32 = GIGA_RANGES_PER_PACK * GIGA_RANGE_PACKS;
 //   let unPadded = [...new TextEncoder().encode("JOIN_SPLIT")].map(b=>b.toString(16));
 //     "0x" + [...new Array(32-unPadded.length).fill("00"), ...unPadded].join("");
 pub global JOIN_SPLIT_SELECTOR: Field =

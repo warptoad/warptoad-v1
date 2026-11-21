@@ -186,8 +186,8 @@ describe("ClaudeLilMessaging", async function () {
 
     it("1. alice wraps and shields 400, with a note to herself", async () => {
         wrapper = await wrap(viem, { factory, gigaIndex },token.address, 1000n, aliceWallet.account.address, aliceWallet.account.address);
-        const [firstGigaIndex, lastGigaIndex] = await factory.read.gigaIndexRange();
-        asset = assetOf({ wrapperFactory: factory.address, wrapper: wrapper.address, underlying: token.address, firstGigaIndex, lastGigaIndex });
+        const [packedGigaRanges0, packedGigaRanges1] = await factory.read.gigaIndexRanges();
+        asset = assetOf({ wrapperFactory: factory.address, wrapper: wrapper.address, underlying: token.address, packedGigaRanges0, packedGigaRanges1 });
         assetId = hashAssetId(asset);
 
         aliceDeposit = { ownerHash: alice.ownerHash, sharedNonce: nonce(1001), assetId, amount: 400n };
@@ -260,7 +260,7 @@ describe("ClaudeLilMessaging", async function () {
                 }),
                 actual_amount_recipient_commitments: 2,
                 spend_commitments: [
-                    spendInput(aliceDeposit, asset, localProof, edgeIndex),
+                    spendInput(aliceDeposit, asset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2005)),
                     fakeSpendInput(nonce(2006)),
                     fakeSpendInput(nonce(2007)),
@@ -375,7 +375,7 @@ describe("ClaudeLilMessaging", async function () {
                 }),
                 actual_amount_recipient_commitments: 1,
                 spend_commitments: [
-                    spendInput(bobNote, bobAsset, localProof, edgeIndex),
+                    spendInput(bobNote, bobAsset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(3004)),
                     fakeSpendInput(nonce(3005)),
                     fakeSpendInput(nonce(3006)),

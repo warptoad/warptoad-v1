@@ -183,8 +183,8 @@ describe("ClaudesLilSwapToadFill", async function () {
                 ],
                 actual_amount_recipient_commitments: 4,
                 spend_commitments: [
-                    spendInput(fromAlice.offered, usdc.asset, offeredProof, edgeIndex, emptyProof(), fromAlice.offeredOwnerKeysHash),
-                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex),
+                    spendInput(fromAlice.offered, usdc.asset, offeredProof, edgeIndex, gigaIndex, emptyProof(), fromAlice.offeredOwnerKeysHash),
+                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2003)),
                     fakeSpendInput(nonce(2004)),
                 ],
