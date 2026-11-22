@@ -339,7 +339,7 @@ export async function unshieldAndUnwrap(w: SwapToadWorld, side: TokenSide, note:
         hashFakeCommitment({ nonce: w.nonce(n + 3) }),
     ] as CircuitSizeFields;
     const nullifiers = [
-        hashNullifier({ nullifierSecret: nullifierSecretOf(note, owner), sharedNonce: note.sharedNonce, gigaLeafIndex: w.gigaIndex, localLeafIndex: localProof.index }),
+        hashNullifier({ nullifierSecret: nullifierSecretOf(note, owner), sharedNonce: note.sharedNonce, gigaLeafIndex: w.gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: owner.ownerKeysHash }),
         hashFakeNullifier({ nonce: w.nonce(n + 4) }),
         hashFakeNullifier({ nonce: w.nonce(n + 5) }),
         hashFakeNullifier({ nonce: w.nonce(n + 6) }),

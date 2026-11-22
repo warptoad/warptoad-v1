@@ -76,7 +76,7 @@ describe("ClaudesLilDelegatedProver", async function () {
             hashFakeCommitment({ nonce: nonce(2003) }),
         ] as CircuitSizeFields;
         const nullifiers = [
-            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: deposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: depositProof.index }),
+            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: deposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: depositProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2004) }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),

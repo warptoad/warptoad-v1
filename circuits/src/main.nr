@@ -421,6 +421,7 @@ fn main(
         nullifier_secret: priv_in.owner.nullifier_secret,
         auth_sig_inputs: priv_in.auth.inputs,
         auth_sig_pubkey: priv_in.auth.pub_key,
+        owner_keys_hash,
         owner_hash,
     };
     // --------------- circuit components ----------------
@@ -553,6 +554,8 @@ pub struct CircuitCompInputs<let SIZE: u32> {
     nullifier_secret: Field,
     auth_sig_inputs: [Field; CIRCUIT_COMP_AUTH_SIZE],
     auth_sig_pubkey: PubKey,
+    // of the owner that signed public_hash. owner_hash is this one + current_giga_index
+    owner_keys_hash: Field,
     owner_hash: Field,
 }
 
@@ -639,6 +642,8 @@ fn swaptoad<let SIZE: u32>(
                     in_maker_spend_commit.shared_nonce,
                     in_maker_spend_commit.giga_leaf_index,
                     in_maker_spend_commit.local_leaf_index,
+                    // the makers, not the takers. Proven by the owner_hash assert below
+                    in_maker_spend_commit.unproven_owner_keys_hash,
                 );
                 let owner_hash: Field = hash_owner(
                     in_maker_spend_commit.unproven_owner_keys_hash,
@@ -888,6 +893,9 @@ fn join_split<let SIZE: u32>(
                 spend_commitment.shared_nonce,
                 spend_commitment.giga_leaf_index,
                 spend_commitment.local_leaf_index,
+                // proven by the owner_hash assert above. Also for a swaptoad commitment, so a cancel here
+                // and a fill in swaptoad give the same nullifier
+                inputs.owner_keys_hash,
             );
             assert(nullifier == inputs.nullifiers[i], "nullifier mismatch");
         }

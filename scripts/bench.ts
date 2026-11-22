@@ -256,7 +256,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
     }
     const fakeSpendNonces = Array.from({ length: CIRCUIT_SIZE - 1 }, (_, i) => nonce(n + CIRCUIT_SIZE + i));
     const nullifiers = [
-        hashNullifier({ nullifierSecret: nullifierSecretOf(spent, owner), sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index }),
+        hashNullifier({ nullifierSecret: nullifierSecretOf(spent, owner), sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: owner.ownerKeysHash }),
         ...fakeSpendNonces.map((k) => hashFakeNullifier({ nonce: k })),
     ] as CircuitSizeFields;
     const messageHashes = hashMessages(messages);
@@ -328,8 +328,8 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
     const messages = [...aliceMessages, await encryptNote(bobChange.note, viewKeyOf(bob).publicKey), await encryptNote(bobUsdc.note, viewKeyOf(bob).publicKey)];
     const messageHashes = hashMessages(messages);
     const nullifiers = [
-        hashNullifier({ nullifierSecret: offeredStorage.sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index }),
-        hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index }),
+        hashNullifier({ nullifierSecret: offeredStorage.sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index, ownerKeysHash: offered.owner.ownerKeysHash }),
+        hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index, ownerKeysHash: bobDai.owner.ownerKeysHash }),
         hashFakeNullifier({ nonce: nonce(5060) }),
         hashFakeNullifier({ nonce: nonce(5061) }),
     ] as CircuitSizeFields;

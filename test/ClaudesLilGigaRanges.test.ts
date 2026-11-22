@@ -129,7 +129,7 @@ describe("ClaudesLilGigaRanges", async function () {
             const recipients = [out, fakeNote(11n), fakeNote(12n), fakeNote(13n)];
             const recipientHashes = [hashNote(out), hashFakeCommitment({ nonce: 11n }), hashFakeCommitment({ nonce: 12n }), hashFakeCommitment({ nonce: 13n })] as CircuitSizeFields;
             const nullifiers = [
-                hashNullifier({ nullifierSecret, sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: 0n }),
+                hashNullifier({ nullifierSecret, sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: 0n, ownerKeysHash: ownerKeysHash }),
                 hashFakeNullifier({ nonce: 14n }),
                 hashFakeNullifier({ nonce: 15n }),
                 hashFakeNullifier({ nonce: 16n }),

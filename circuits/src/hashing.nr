@@ -115,14 +115,38 @@ pub fn hash_nullifier(
     shared_nonce: Field,
     giga_leaf_index: Field,
     local_leaf_index: Field,
+    owner_keys_hash: Field,
 ) -> Field {
+    // @giga_leaf_index,local_leaf_index
     // using indexes as a protocol gauranteed nonce, 
-    // like any combo of giga_index x local_index will never happen twice. The local tree is insert only
-    // shared_nonce is added to limit the fall out of a leak + re-use of nullifier_secret
-    Poseidon2::hash([nullifier_secret,shared_nonce, giga_leaf_index, local_leaf_index], 4)
+    // So an bad actor can't create 2 commitment that result in the same nullifier.
+    // That prevents swap/atomic toad from accepting payment that actually is a burn
+
+    // @owner_keys_hash
+    // is added to guarantee that only holder of spending key can nullify shit. 
+    // (or in swap/atomic-toad, the one with valid fill-able auth-key, same principle)
+    // like imagine everything is leaked, but spending key is not (it was on a hw wallet)
+    // Now with nulltoad you can just yeet nullifiers onchain without the circuit checking it
+    // hash([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index]) is all shit you can 
+    // get without knowing that spending key on that hardware wallet.
+    // but adding owner_keys_hash + verify spend signature to nulltoad and nullifier, and suddenly attacker needs that key on the hardware wallet
+    // other circuit_components do verify real inclusion, so owner_keys_hash is just to patch the gap nulltoad created
+
+    // @shared_nonce
+    // is to limit the privacy leak fallout if nullifier_secret + owner_keys_hash is leaked
+    // otherwise attacker can just brute force all index combos and see all tx who belong to you
+    // with shared_nonce, there is one number that constantly is different
+    // he can still know it, but only by sending funds to the compromised user
+    // still a dangerous dusting attack, that one nullifier mixing in a spend or worse an unshield leaks a ton!
+    // So pls pls. rotate nullifier_secret as much as possible especially when making swap/atomictoad orders
+    // see: WALLET_SDK_MINDFULLNESS.md for more
+    Poseidon2::hash(
+        [nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index, owner_keys_hash],
+        5,
+    )
 }
 
-// this safe since nullifier have 3 inputs but we have 2 here.
+// this safe since nullifier have 5 inputs but we have 2 here.
 // @WARNING set message size to 3 and then bad actors can burn other people funds
 // they could create nullifier=h(leaked_shared_nonce, giga_leaf_index_that_happens_to_be_exactly_FAKE_NULLIFIER_DOMAIN, local_leaf_only_at_index_0)
 pub fn hash_fake_nullifier(nonce: Field) -> Field {

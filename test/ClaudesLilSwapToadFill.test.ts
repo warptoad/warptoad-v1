@@ -153,8 +153,8 @@ describe("ClaudesLilSwapToadFill", async function () {
         // both spent notes are swaptoad notes, so both are nullified with their own secret. Alice's through swaptoad,
         // bob's own through join_split
         const nullifiers = [
-            hashNullifier({ nullifierSecret: offeredStorage.sharedNullifierSecret, sharedNonce: fromAlice.offered.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index }),
-            hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index }),
+            hashNullifier({ nullifierSecret: offeredStorage.sharedNullifierSecret, sharedNonce: fromAlice.offered.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index, ownerKeysHash: fromAlice.offeredOwnerKeysHash }),
+            hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index, ownerKeysHash: bobDai.owner.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2003) }),
             hashFakeNullifier({ nonce: nonce(2004) }),
         ] as CircuitSizeFields;

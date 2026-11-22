@@ -240,29 +240,34 @@ export function isInGigaRanges(asset: { packedGigaRanges0: bigint; packedGigaRan
 }
 
 /**
- * `hash_nullifier`: Poseidon2([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index])
+ * `hash_nullifier`: Poseidon2([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index, owner_keys_hash])
  *
  * `nullifierSecret` is the owner's for a join_split note. A swaptoad note has one of its own in its storage, see
  * `SWAPTOAD_STORAGE_OFFSETS` in circuits/src/main.nr, so a fill and the owner's cancel give the same nullifier
+ *
+ * `ownerKeysHash` is always the `hashOwnerKeys` of the note's owner, also when a taker fills a swaptoad note. It ties
+ * the nullifier to the owner's spend key, the nullifier secret alone is not enough to make it
  */
 export function hashNullifier({
     nullifierSecret,
     sharedNonce,
     gigaLeafIndex,
     localLeafIndex,
+    ownerKeysHash,
 }: {
     nullifierSecret: bigint;
     sharedNonce: bigint;
     gigaLeafIndex: bigint;
     localLeafIndex: bigint;
+    ownerKeysHash: bigint;
 }): bigint {
-    return poseidon2Hash([nullifierSecret, sharedNonce, gigaLeafIndex, localLeafIndex]);
+    return poseidon2Hash([nullifierSecret, sharedNonce, gigaLeafIndex, localLeafIndex, ownerKeysHash]);
 }
 
 /**
  * `hash_fake_nullifier`: Poseidon2([nonce, FAKE_NULLIFIER_DOMAIN])
  *
- * 2 inputs on purpose: real nullifiers have 3, so a fake one can never collide
+ * 2 inputs on purpose: real nullifiers have 5, so a fake one can never collide
  * with a real one. Do not "fix" this to 3.
  */
 export function hashFakeNullifier({ nonce }: { nonce: bigint }): bigint {

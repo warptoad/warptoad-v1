@@ -88,19 +88,21 @@ describe("ClaudesLilHappyPath", async function () {
         eddsaKey: "alice's eddsa key, any bytes work",
         nullifierSecret: 0xa11cen,
         pubKey: { x: 0n, y: 0n },
+        ownerKeysHash: 0n,
         ownerHash: 0n,
     };
     const bob = {
         eddsaKey: "bob's eddsa key",
         nullifierSecret: 0xb0bn,
         pubKey: { x: 0n, y: 0n },
+        ownerKeysHash: 0n,
         ownerHash: 0n,
     };
     for (const who of [alice, bob]) {
         const [x, y] = derivePublicKey(who.eddsaKey);
         who.pubKey = { x, y };
-        const ownerKeysHash = hashOwnerKeys({ spendPubKey: who.pubKey, nullifierSecret: who.nullifierSecret });
-        who.ownerHash = hashOwner({ ownerKeysHash, gigaIndex });
+        who.ownerKeysHash = hashOwnerKeys({ spendPubKey: who.pubKey, nullifierSecret: who.nullifierSecret });
+        who.ownerHash = hashOwner({ ownerKeysHash: who.ownerKeysHash, gigaIndex });
     }
 
     // the notes that exist during the story
@@ -171,7 +173,7 @@ describe("ClaudesLilHappyPath", async function () {
             hashFakeCommitment({ nonce: 2004n }),
         ] as CircuitSizeFields;
         const nullifiers = [
-            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index }),
+            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: 2005n }),
             hashFakeNullifier({ nonce: 2006n }),
             hashFakeNullifier({ nonce: 2007n }),
@@ -261,7 +263,7 @@ describe("ClaudesLilHappyPath", async function () {
             hashFakeCommitment({ nonce: 3003n }),
         ] as CircuitSizeFields;
         const nullifiers = [
-            hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index }),
+            hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: bob.ownerKeysHash }),
             hashFakeNullifier({ nonce: 3004n }),
             hashFakeNullifier({ nonce: 3005n }),
             hashFakeNullifier({ nonce: 3006n }),

@@ -91,7 +91,7 @@ describe("ClaudesLilSwapToadCancel", async function () {
         ] as CircuitSizeFields;
         // nullified with the note's own secret, not alice's: the same nullifier a fill of this note would have used
         const nullifiers = [
-            hashNullifier({ nullifierSecret: swapToadStorageOf(offered.note).sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index }),
+            hashNullifier({ nullifierSecret: swapToadStorageOf(offered.note).sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index, ownerKeysHash: offered.owner.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
             hashFakeNullifier({ nonce: nonce(2007) }),

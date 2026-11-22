@@ -112,6 +112,7 @@ describe("ClaudeLilMessaging", async function () {
         eddsaKey: "alice's eddsa key, any bytes work",
         nullifierSecret: 0xa11cen,
         pubKey: { x: 0n, y: 0n },
+        ownerKeysHash: 0n,
         ownerHash: 0n,
         view: deriveViewKey("alice's eddsa key, any bytes work"),
     };
@@ -119,6 +120,7 @@ describe("ClaudeLilMessaging", async function () {
         eddsaKey: "bob's eddsa key",
         nullifierSecret: 0xb0bn,
         pubKey: { x: 0n, y: 0n },
+        ownerKeysHash: 0n,
         ownerHash: 0n,
         view: deriveViewKey("bob's eddsa key"),
     };
@@ -149,8 +151,8 @@ describe("ClaudeLilMessaging", async function () {
         for (const who of [alice, bob]) {
             const [x, y] = derivePublicKey(who.eddsaKey);
             who.pubKey = { x, y };
-            const ownerKeysHash = hashOwnerKeys({ spendPubKey: who.pubKey, nullifierSecret: who.nullifierSecret });
-            who.ownerHash = hashOwner({ ownerKeysHash, gigaIndex });
+            who.ownerKeysHash = hashOwnerKeys({ spendPubKey: who.pubKey, nullifierSecret: who.nullifierSecret });
+            who.ownerHash = hashOwner({ ownerKeysHash: who.ownerKeysHash, gigaIndex });
         }
 
         const mockAddress = MOCK_ERC20[chainId];
@@ -221,7 +223,7 @@ describe("ClaudeLilMessaging", async function () {
             hashFakeCommitment({ nonce: nonce(2004) }),
         ] as CircuitSizeFields;
         const nullifiers = [
-            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index }),
+            hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
             hashFakeNullifier({ nonce: nonce(2007) }),
@@ -336,7 +338,7 @@ describe("ClaudeLilMessaging", async function () {
             hashFakeCommitment({ nonce: nonce(3003) }),
         ] as CircuitSizeFields;
         const nullifiers = [
-            hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index }),
+            hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: bob.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(3004) }),
             hashFakeNullifier({ nonce: nonce(3005) }),
             hashFakeNullifier({ nonce: nonce(3006) }),
