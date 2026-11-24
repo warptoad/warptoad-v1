@@ -1,8 +1,8 @@
-use crate::constants::{
+use crate::lib::constants::{
     CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_SIZE, FAKE_COMMITMENT_DOMAIN,
     FAKE_NULLIFIER_DOMAIN,
 };
-use crate::PubKey;
+use crate::types::private_inputs::PubKey;
 use poseidon::poseidon2::{Poseidon2};
 
 global GIGA_LEAF_DOMAIN: Field = 0x0000000000000000000000000000000000000000000000474947415f4c454146;
