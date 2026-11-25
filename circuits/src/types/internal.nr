@@ -13,7 +13,9 @@ pub struct ProvenMerkle {
 
 pub struct ProvenCommit {
     pub hash: Field,
-    pub owner_hash: Field,
+    // the one inside this commits owner_hash, see proof_root_of_commits. NOT always the signers:
+    // ex in a swaptoad fill it's the makers. join_split checks it is the signers
+    pub owner_keys_hash: Field,
     pub asset_id: Field,
     pub amount: Field,
     pub shared_nonce: Field,
@@ -24,13 +26,12 @@ pub struct ProvenCommitLeaf {
     pub local: ProvenMerkle,
     pub commit: ProvenCommit,
     pub circuit_comp: ProvenCircuitCompStorage,
-    pub unproven_owner_keys_hash: Field,
 }
 
 pub struct CircuitCompInputs<let SIZE: u32> {
     pub proven_commits: [ProvenCommitLeaf; SIZE],
+    // of the owner that signed public_hash
     pub owner_keys_hash: Field,
-    pub owner_hash: Field,
     pub auth_selector: Field,
 }
 

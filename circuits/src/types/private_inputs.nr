@@ -66,7 +66,8 @@ pub struct Signature {
 
 // ---------CommitSpendProof-------------------
 pub struct PrivInCommitData {
-    pub owner: OwnerProofData,
+    // owner_hash is not an input. proof_root_of_commits hashes it from this one + current_giga_index
+    pub owner_keys_hash: Field,
     pub shared_nonce: Field,
     // asset_id: Field,
     pub amount: Field,
@@ -78,11 +79,6 @@ pub struct PrivInCommitData {
 //----------------------------
 
 //---------PrivInCommitData-------------
-pub struct OwnerProofData {
-    pub hash: Field,
-    pub keys_hash: Field,
-}
-
 pub struct CircuitCompProofData {
     pub selector: Field,
     pub storage: [Field; CIRCUIT_COMP_STORAGE_SIZE],

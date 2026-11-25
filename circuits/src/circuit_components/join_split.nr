@@ -29,8 +29,8 @@ pub fn join_split<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
             );
             // owner (typicaly costumized by circuit components)
             assert(
-                spend_commit.commit.owner_hash == circ_in.owner_hash,
-                "Every spend commitment in join_split needs to have the owner_hash from the owner signature",
+                spend_commit.commit.owner_keys_hash == circ_in.owner_keys_hash,
+                "Every spend commitment in join_split needs to have the owner_keys_hash from the owner signature",
             );
 
             // nullifier (typicaly customized by circuit components)
@@ -50,7 +50,7 @@ pub fn join_split<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
                 spend_commit.commit.shared_nonce,
                 spend_commit.giga.index,
                 spend_commit.local.index,
-                // proven by the owner_hash assert above. Also for a swaptoad commitment, so a cancel here
+                // proven by the owner_keys_hash assert above. Also for a swaptoad commitment, so a cancel here
                 // and a fill in swaptoad give the same nullifier
                 circ_in.owner_keys_hash,
             );

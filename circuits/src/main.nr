@@ -105,8 +105,10 @@ fn proof_root_of_commits<let MAX_DEPTH: u32, let SIZE: u32>(
         if (index < real_spend_commits) {
             proven_commits[index].circuit_comp.hash =
                 hash_circuit_component_storage(spend_commit.commit.circuit_comp.storage);
+            let owner_hash: Field =
+                hash_owner(spend_commit.commit.owner_keys_hash, current_giga_index);
             let pre_commit_hash: Field = hash_pre_commit(
-                spend_commit.commit.owner.hash,
+                owner_hash,
                 spend_commit.commit.shared_nonce,
                 spend_commit.commit.circuit_comp.selector,
                 proven_commits[index].circuit_comp.hash,
@@ -170,7 +172,7 @@ fn proof_root_of_commits<let MAX_DEPTH: u32, let SIZE: u32>(
             proven_commits[index].circuit_comp.storage = spend_commit.commit.circuit_comp.storage;
             proven_commits[index].circuit_comp.selector = spend_commit.commit.circuit_comp.selector;
             proven_commits[index].local.index = spend_commit.local_proof.index;
-            proven_commits[index].commit.owner_hash = spend_commit.commit.owner.hash
+            proven_commits[index].commit.owner_keys_hash = spend_commit.commit.owner_keys_hash
         } else {
             // it's a fake commitment so we make a fake_commit hash
             // don't need this because this is not a commitment publicly inserted in the tree
@@ -178,7 +180,6 @@ fn proof_root_of_commits<let MAX_DEPTH: u32, let SIZE: u32>(
             //     hash_fake_commit(spend_commit.commitment.shared_nonce)
         }
         proven_commits[index].commit.shared_nonce = spend_commit.commit.shared_nonce;
-        proven_commits[index].unproven_owner_keys_hash = spend_commit.commit.owner.keys_hash;
     }
     proven_commits
 }
@@ -202,7 +203,6 @@ fn main(
 ) {
     let owner_keys_hash: Field =
         hash_owner_keys(priv_in.owner.pub_key, priv_in.owner.nullifier_secret);
-    let owner_hash: Field = hash_owner(owner_keys_hash, pub_in.roots.current_giga_index);
     // @warning: THESE COMMITMENTS ARE NOT VERIFIED, only that commitment+proof = root, but THAT ROOT CAN BE INVALID
     // the `circuit_component` functions below should check if those roots are valid!
     let proven_commits: [ProvenCommitLeaf; CIRCUIT_SIZE] =
@@ -254,7 +254,6 @@ fn main(
     let circ_comp_in: CircuitCompInputs<CIRCUIT_SIZE> = CircuitCompInputs {
         proven_commits: proven_commits,
         owner_keys_hash,
-        owner_hash,
         auth_selector,
     };
     // --------------- circuit components ----------------
