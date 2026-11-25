@@ -10,9 +10,9 @@ use crate::lib::{
         GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH, SWAP_TOAD_SELECTOR,
     },
     hashing::{
-        hash_asset_id, hash_circuit_component_auth_sig, hash_circuit_component_storage,
-        hash_commitment, hash_fake_commitment, hash_fake_nullifier, hash_giga_leaf, hash_owner,
-        hash_owner_keys, hash_pre_commitment,
+        hash_asset_id, hash_circuit_component_auth_sig, hash_circuit_component_storage, hash_commit,
+        hash_fake_commit, hash_fake_nullifier, hash_giga_leaf, hash_owner, hash_owner_keys,
+        hash_pre_commit,
     },
     merkle::{leaf_and_index_to_root, LeafAndIndexInclusionProof},
 };
@@ -91,42 +91,39 @@ fn check_giga_ranges(
     );
 }
 
-fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
-    spend_commitments: [CommitSpendProof<MAX_DEPTH>; SIZE],
+fn proof_root_of_commits<let MAX_DEPTH: u32, let SIZE: u32>(
+    spend_commits: [CommitSpendProof<MAX_DEPTH>; SIZE],
     local_root: Field,
     local_edge_index: Field,
     giga_edge_index: Field,
     current_giga_index: Field,
-    actual_amount_spend_commitments: u32,
+    real_spend_commits: u32,
 ) -> [ProvenCommitLeaf; SIZE] {
-    let mut proven_commitments: [ProvenCommitLeaf; SIZE] = std::mem::zeroed();
+    let mut proven_commits: [ProvenCommitLeaf; SIZE] = std::mem::zeroed();
     for index in 0..SIZE {
-        let spend_commitment: CommitSpendProof<MAX_DEPTH> = spend_commitments[index];
-        if (index < actual_amount_spend_commitments) {
-            proven_commitments[index].circuit_comp.hash =
-                hash_circuit_component_storage(spend_commitment.commit.circuit_comp.storage);
-            let pre_commitment_hash: Field = hash_pre_commitment(
-                spend_commitment.commit.owner.hash,
-                spend_commitment.commit.shared_nonce,
-                spend_commitment.commit.circuit_comp.selector,
-                proven_commitments[index].circuit_comp.hash,
+        let spend_commit: CommitSpendProof<MAX_DEPTH> = spend_commits[index];
+        if (index < real_spend_commits) {
+            proven_commits[index].circuit_comp.hash =
+                hash_circuit_component_storage(spend_commit.commit.circuit_comp.storage);
+            let pre_commit_hash: Field = hash_pre_commit(
+                spend_commit.commit.owner.hash,
+                spend_commit.commit.shared_nonce,
+                spend_commit.commit.circuit_comp.selector,
+                proven_commits[index].circuit_comp.hash,
             );
             let asset_id: Field = hash_asset_id(
-                spend_commitment.commit.giga.packed_ranges[0],
-                spend_commitment.commit.giga.packed_ranges[1],
-                spend_commitment.commit.wrapper_id,
+                spend_commit.commit.giga.packed_ranges[0],
+                spend_commit.commit.giga.packed_ranges[1],
+                spend_commit.commit.wrapper_id,
             );
-            proven_commitments[index].commit.hash = hash_commitment(
-                pre_commitment_hash,
-                asset_id,
-                spend_commitment.commit.amount,
-            );
-            proven_commitments[index].local.root = leaf_and_index_to_root(
-                spend_commitment.local_proof,
-                proven_commitments[index].commit.hash,
+            proven_commits[index].commit.hash =
+                hash_commit(pre_commit_hash, asset_id, spend_commit.commit.amount);
+            proven_commits[index].local.root = leaf_and_index_to_root(
+                spend_commit.local_proof,
+                proven_commits[index].commit.hash,
                 // we trust local_edge_index for. Then verify it is the one from pub inputs if local_root==proven.local_root
                 // or we verify it by following the giga_proof
-                spend_commitment.local_edge_index,
+                spend_commit.local_edge_index,
             );
 
             // hash_asset_id below takes exactly 2 packs. With more packs the extra ones would not be in the asset_id
@@ -143,50 +140,47 @@ fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
             // And the wrapper factory only trust it's own ranges of indexes. Where only wrapperFactory can update the leaf
 
             // this checks if proof is on same chain, in which case we skip giga_root checks
-            if (proven_commitments[index].local.root == local_root) {
+            if (proven_commits[index].local.root == local_root) {
                 // circuit components will get a 0x00 giga_root
-                // proven_commitment.giga_root = 0x00;
+                // proven_commit.giga_root = 0x00;
                 // no lying about the giga_index or local_edge_index used!
-                proven_commitments[index].giga.index = current_giga_index;
+                proven_commits[index].giga.index = current_giga_index;
                 assert(
-                    local_edge_index == spend_commitment.local_edge_index,
+                    local_edge_index == spend_commit.local_edge_index,
                     "local proof skipped giga_proof but the local_edge_index was not matching the one from public inputs",
                 );
             } else {
-                proven_commitments[index].giga.root = proof_local_root_to_giga_root(
-                    spend_commitment.giga_proof,
-                    proven_commitments[index].local.root,
-                    spend_commitment.local_edge_index,
+                proven_commits[index].giga.root = proof_local_root_to_giga_root(
+                    spend_commit.giga_proof,
+                    proven_commits[index].local.root,
+                    spend_commit.local_edge_index,
                     giga_edge_index,
                 );
-                proven_commitments[index].giga.index = spend_commitment.giga_proof.index;
+                proven_commits[index].giga.index = spend_commit.giga_proof.index;
             }
             check_giga_ranges(
-                spend_commitment.commit.giga.packed_ranges,
-                spend_commitment.commit.giga.pack_index,
-                spend_commitment.commit.giga.ranges,
-                spend_commitment.commit.giga.range_index,
-                proven_commitments[index].giga.index,
+                spend_commit.commit.giga.packed_ranges,
+                spend_commit.commit.giga.pack_index,
+                spend_commit.commit.giga.ranges,
+                spend_commit.commit.giga.range_index,
+                proven_commits[index].giga.index,
             );
-            proven_commitments[index].commit.amount = spend_commitment.commit.amount;
-            proven_commitments[index].commit.asset_id = asset_id;
-            proven_commitments[index].circuit_comp.storage =
-                spend_commitment.commit.circuit_comp.storage;
-            proven_commitments[index].circuit_comp.selector =
-                spend_commitment.commit.circuit_comp.selector;
-            proven_commitments[index].local.index = spend_commitment.local_proof.index;
-            proven_commitments[index].commit.owner_hash = spend_commitment.commit.owner.hash
+            proven_commits[index].commit.amount = spend_commit.commit.amount;
+            proven_commits[index].commit.asset_id = asset_id;
+            proven_commits[index].circuit_comp.storage = spend_commit.commit.circuit_comp.storage;
+            proven_commits[index].circuit_comp.selector = spend_commit.commit.circuit_comp.selector;
+            proven_commits[index].local.index = spend_commit.local_proof.index;
+            proven_commits[index].commit.owner_hash = spend_commit.commit.owner.hash
         } else {
-            // it's a fake commitment so we make a fake_commitment hash
+            // it's a fake commitment so we make a fake_commit hash
             // don't need this because this is not a commitment publicly inserted in the tree
-            // proven_commitments[index].commitment_hash =
-            //     hash_fake_commitment(spend_commitment.commitment.shared_nonce)
+            // proven_commits[index].commit_hash =
+            //     hash_fake_commit(spend_commit.commitment.shared_nonce)
         }
-        proven_commitments[index].commit.shared_nonce = spend_commitment.commit.shared_nonce;
-        proven_commitments[index].unproven_owner_keys_hash =
-            spend_commitment.commit.owner.keys_hash;
+        proven_commits[index].commit.shared_nonce = spend_commit.commit.shared_nonce;
+        proven_commits[index].unproven_owner_keys_hash = spend_commit.commit.owner.keys_hash;
     }
-    proven_commitments
+    proven_commits
 }
 
 fn verify_signature(pub_key: PubKey, signature: Signature, sig_hash: Field) -> bool {
@@ -213,13 +207,13 @@ fn main(
     // the `circuit_component` functions below should check if those roots are valid!
     let proven_commits: [ProvenCommitLeaf; CIRCUIT_SIZE] =
         // local_root is passed here, ONLY TO SKIP giga_root proof checks. IT IS NOT VERIFIED
-        proof_root_of_commitments(
-            priv_in.spend_commitments,
+        proof_root_of_commits(
+            priv_in.spend_commits,
             pub_in.roots.local_root,
             pub_in.roots.local_edge_index,
             pub_in.roots.giga_edge_index,
             pub_in.roots.current_giga_index,
-            priv_in.actual_amount_spend_commitments,
+            priv_in.real_spend_commits,
         );
 
     // the contract hashes everything public the spender has to authorize into public_hash:
@@ -247,7 +241,7 @@ fn main(
     let auth_selector: Field = priv_in.auth.inputs[0];
     //
     //  @WARNING: the contract_circuits below needs to at least verify 3 things:
-    //      -every root in `spend_commitments_and_roots`, all contain valid roots
+    //      -every root in `spend_commits_and_roots`, all contain valid roots
     //      -signer, in `signer_owner_secrets` is allowed to nullify and spend these commitment
     //          ex in join_split, because they are in that commitments
     //          or in closing a swap, it is proven that counter party has access to the other locked funds
@@ -277,26 +271,26 @@ fn main(
     // @WARNING CONTAINS UNCONSTRAINT CODE
     // TODO remove all unconstraint code and instead just put hints like that in the priv_inputs
     check_accounting(
-        priv_in.recipient_commitments,
+        priv_in.new_commits,
         // circuit components can modify this incase of minting / creating new asset_ids / if accounting already checked somehow
         // but caller needs to be forced to leave those recipient commitments last
-        priv_in.actual_amount_recipient_commitments,
+        priv_in.real_new_commits,
         circ_comp_in.proven_commits,
         // no need to modify this one. Larger totals are harmless in anycase (AFAIK)
         // i dont see a circuit component reading a commitment and then that thing tripping up account somehow? Nah
-        priv_in.actual_amount_spend_commitments,
+        priv_in.real_spend_commits,
     );
 
-    // @WARNING every circuit component should either block unshield by doing assert(unshielding_commitment.asset_id == 0x00)
-    // or correctly check accounting on these unshielding_commitments
+    // @WARNING every circuit component should either block unshield by doing assert(unshielding_commit.asset_id == 0x00)
+    // or correctly check accounting on these unshielding_commits
     for i in 0..CIRCUIT_SIZE {
         let spend_commit: ProvenCommitLeaf = circ_comp_in.proven_commits[i];
-        let unshielding_commitment: UnshieldingCommit = pub_in.unshielding_commitments[i];
-        let recipient_commitment: CommitRecipientData = priv_in.recipient_commitments[i];
-        let commit_hash: Field = pub_in.recipient_commitments_hashes[i];
+        let unshielding_commit: UnshieldingCommit = pub_in.unshielding_commits[i];
+        let new_commit: CommitRecipientData = priv_in.new_commits[i];
+        let commit_hash: Field = pub_in.new_commit_hashes[i];
         let nullfier: Field = pub_in.nullifiers[i];
 
-        if (i < priv_in.actual_amount_spend_commitments) {
+        if (i < priv_in.real_spend_commits) {
             // if a unkown selector is used, then that spend is never checked and cause infinite mint
             assert(
                 (spend_commit.circuit_comp.selector == JOIN_SPLIT_SELECTOR)
@@ -313,46 +307,46 @@ fn main(
         }
 
         // only non fakes can unshield so only those get the asserts of:
-        // unshielding_commitment.thing == recipient_commitment.thing
-        if (i < priv_in.actual_amount_recipient_commitments) {
+        // unshielding_commit.thing == new_commit.thing
+        if (i < priv_in.real_new_commits) {
             assert(
-                pub_in.recipient_commitments_hashes[i]
-                    == hash_commitment(
-                        recipient_commitment.pre_commitment_hash,
-                        recipient_commitment.asset_id,
-                        recipient_commitment.amount,
+                pub_in.new_commit_hashes[i]
+                    == hash_commit(
+                        new_commit.pre_commit_hash,
+                        new_commit.asset_id,
+                        new_commit.amount,
                     ),
-                "recipient_commitments_hashes misatch",
+                "new_commit_hashes misatch",
             );
             // now just check if pub inputs actually intent to unshield
-            if (unshielding_commitment.asset_id != 0x00) {
+            if (unshielding_commit.asset_id != 0x00) {
                 assert(
-                    unshielding_commitment.asset_id == recipient_commitment.asset_id,
-                    "unshielding_commitment asset_id mismatch",
+                    unshielding_commit.asset_id == new_commit.asset_id,
+                    "unshielding_commit asset_id mismatch",
                 );
                 assert(
-                    unshielding_commitment.amount == recipient_commitment.amount,
-                    "unshielding_commitment amount mismatch",
+                    unshielding_commit.amount == new_commit.amount,
+                    "unshielding_commit amount mismatch",
                 );
                 // the contract no longer hashes the asset_id itself. It only checks that these 3 are the ones the
                 // wrapper factory returned. So without this assert you can unshield from any wrapper you want!
                 assert(
-                    unshielding_commitment.asset_id
+                    unshielding_commit.asset_id
                         == hash_asset_id(
-                            unshielding_commitment.packed_giga_ranges_0,
-                            unshielding_commitment.packed_giga_ranges_1,
-                            unshielding_commitment.wrapper_id,
+                            unshielding_commit.packed_giga_ranges_0,
+                            unshielding_commit.packed_giga_ranges_1,
+                            unshielding_commit.wrapper_id,
                         ),
-                    "unshielding_commitment asset_id does not match its packed_giga_ranges and wrapper_id",
+                    "unshielding_commit asset_id does not match its packed_giga_ranges and wrapper_id",
                 );
             }
         } else {
             // fake is fake, no fake commitments unshielding into real money!!
-            assert(unshielding_commitment.asset_id == 0x00, "fake slot cannot unshield");
+            assert(unshielding_commit.asset_id == 0x00, "fake slot cannot unshield");
             // fake is still fake!! so let's make sure we never mix that up for the commitment hash and nullifier!!
             // TODO his hash operation can be optimized so it shares a operation with a real hash, just constrain different inputs to distinguish it from a fake
             assert(
-                commit_hash == hash_fake_commitment(recipient_commitment.shared_nonce),
+                commit_hash == hash_fake_commit(new_commit.shared_nonce),
                 "fake commitment hash mismatch",
             );
         }

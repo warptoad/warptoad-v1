@@ -5,12 +5,12 @@ use crate::lib::{
 
 // --------------main inputs -------------------------
 pub struct PrivInputs<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32> {
-    pub recipient_commitments: [CommitRecipientData; SIZE],
-    pub actual_amount_recipient_commitments: u32,
+    pub new_commits: [CommitRecipientData; SIZE],
+    pub real_new_commits: u32,
     // proof
-    pub spend_commitments: [CommitSpendProof<DEPTH>; SIZE], // to proof owner owns things
-    pub actual_amount_spend_commitments: u32, // might want to only consume 1 for example
-    //signed_data: PrivateSignedData, // get rid of this. Just sign hash of all recipient_commitments + spend_commitments
+    pub spend_commits: [CommitSpendProof<DEPTH>; SIZE], // to proof owner owns things
+    pub real_spend_commits: u32, // might want to only consume 1 for example
+    //signed_data: PrivateSignedData, // get rid of this. Just sign hash of all new_commits + spend_commits
     // bad actors can't use the signature to steal funds or nullify shit you didn't intend to nullify
     // add public_hash and withdraw address, contract calls, or abstracted accounts calls are now also solid
     // dont need timestamps, these are only used as source of truth not intent, same with root data
@@ -26,7 +26,7 @@ pub struct CommitRecipientData {
     pub shared_nonce: Field,
     pub asset_id: Field,
     pub amount: Field,
-    pub pre_commitment_hash: Field,
+    pub pre_commit_hash: Field,
 }
 
 pub struct CommitSpendProof<let MAX_DEPTH: u32> {

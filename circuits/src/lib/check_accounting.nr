@@ -9,25 +9,25 @@ use crate::types::{internal::ProvenCommitLeaf, private_inputs::CommitRecipientDa
 // @TODO remove this and make the inputs provide these hints
 // i dont like unconstraint functions the scare me :/
 unconstrained fn get_totals_indexes<let SIZE: u32>(
-    spend_commitments: [ProvenCommitLeaf; SIZE],
-    actual_amount_spend_commitments: u32,
-    recipient_commitments: [CommitRecipientData; SIZE],
-    actual_amount_recipient_commitments: u32,
+    spend_commits: [ProvenCommitLeaf; SIZE],
+    real_spend_commits: u32,
+    new_commits: [CommitRecipientData; SIZE],
+    real_new_commits: u32,
 ) -> ([u32; SIZE], [u32; SIZE]) {
     let mut s_indexes: [u32; SIZE] = std::mem::zeroed();
     let mut r_indexes: [u32; SIZE] = std::mem::zeroed();
     //
-    for i in 0..actual_amount_spend_commitments {
-        for j in 0..actual_amount_spend_commitments {
-            if (spend_commitments[j].commit.asset_id == spend_commitments[i].commit.asset_id) {
+    for i in 0..real_spend_commits {
+        for j in 0..real_spend_commits {
+            if (spend_commits[j].commit.asset_id == spend_commits[i].commit.asset_id) {
                 s_indexes[i] = j;
                 break;
             }
         }
     }
-    for i in 0..actual_amount_recipient_commitments {
-        for j in 0..actual_amount_spend_commitments {
-            if (spend_commitments[j].commit.asset_id == recipient_commitments[i].asset_id) {
+    for i in 0..real_new_commits {
+        for j in 0..real_spend_commits {
+            if (spend_commits[j].commit.asset_id == new_commits[i].asset_id) {
                 r_indexes[i] = j;
                 break;
             }
@@ -38,24 +38,24 @@ unconstrained fn get_totals_indexes<let SIZE: u32>(
 
 // TODO naming
 // but bassically this guy checks:
-// spend_commitments are spend. And amounts on new recipients_commitments add up
+// spend_commits are spend. And amounts on new_commits add up
 // then later join_split can check if owner owns those commitments
 // same toadswap, but either checks owner can cancel or taker has sig,
 // bassically circuit contracts can costumize how they check preCommitHash and ownerhash
 // and some also want to do that for the new recipient commitments being created (like toadswap!)
 pub fn check_accounting<let SIZE: u32>(
-    recipient_commitments: [CommitRecipientData; SIZE],
-    actual_amount_recipient_commitments: u32,
-    spend_commitments_and_roots: [ProvenCommitLeaf; SIZE],
-    actual_amount_spend_commitments: u32,
+    new_commits: [CommitRecipientData; SIZE],
+    real_new_commits: u32,
+    spend_commits_and_roots: [ProvenCommitLeaf; SIZE],
+    real_spend_commits: u32,
 ) {
     // @Safety: we let prover dump commitments in any order. And then use a unconstraint function to get the indexes of both
     let (s_indexes, r_indexes) = unsafe {
         get_totals_indexes(
-            spend_commitments_and_roots,
-            actual_amount_spend_commitments,
-            recipient_commitments,
-            actual_amount_recipient_commitments,
+            spend_commits_and_roots,
+            real_spend_commits,
+            new_commits,
+            real_new_commits,
         )
     };
     // seed asset_ids before the loop so we dont have to check asset_ids[i] == 0x00
@@ -63,18 +63,18 @@ pub fn check_accounting<let SIZE: u32>(
     // since r/s_indexes point forward and check asset_ids before it is filled
     let mut asset_ids: [Field; SIZE] = std::mem::zeroed();
     for i in 0..SIZE {
-        asset_ids[i] = spend_commitments_and_roots[i].commit.asset_id;
+        asset_ids[i] = spend_commits_and_roots[i].commit.asset_id;
     }
     let mut spendable: [Field; SIZE] = std::mem::zeroed();
     let mut spend: [Field; SIZE] = std::mem::zeroed();
     for i in 0..SIZE {
-        if (i < actual_amount_spend_commitments) {
+        if (i < real_spend_commits) {
             let total_index: u32 = s_indexes[i];
             assert(
-                total_index < actual_amount_spend_commitments,
+                total_index < real_spend_commits,
                 "total index points at a fake spend commitment",
             );
-            let s_commit: ProvenCommitLeaf = spend_commitments_and_roots[i];
+            let s_commit: ProvenCommitLeaf = spend_commits_and_roots[i];
             assert(
                 asset_ids[total_index] == s_commit.commit.asset_id,
                 "get_totals_indexes provided a asset_id mismatch",
@@ -82,14 +82,14 @@ pub fn check_accounting<let SIZE: u32>(
             spendable[total_index] += s_commit.commit.amount;
         }
 
-        if (i < actual_amount_recipient_commitments) {
+        if (i < real_new_commits) {
             let total_index: u32 = r_indexes[i];
             // a total is always from a spend commitment, so this is compared to the amount of spend commitments
             assert(
-                total_index < actual_amount_spend_commitments,
+                total_index < real_spend_commits,
                 "total index points at a fake spend commitment",
             );
-            let r_commit: CommitRecipientData = recipient_commitments[i];
+            let r_commit: CommitRecipientData = new_commits[i];
             // this also fails when the asset_id of this recipient commitment is not being spend at all
             // since then there is no total that has it's asset_id
             assert(
@@ -105,4 +105,3 @@ pub fn check_accounting<let SIZE: u32>(
         assert(spend[i] == spendable[i], "spend and spendable need to add up exactly");
     }
 }
-

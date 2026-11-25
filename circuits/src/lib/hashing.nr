@@ -1,9 +1,8 @@
 use crate::lib::constants::{
-    CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_SIZE, FAKE_COMMITMENT_DOMAIN,
-    FAKE_NULLIFIER_DOMAIN,
+    CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_SIZE, FAKE_COMMIT_DOMAIN, FAKE_NULLIFIER_DOMAIN,
 };
 use crate::types::private_inputs::PubKey;
-use poseidon::poseidon2::{Poseidon2};
+use poseidon::poseidon2::Poseidon2;
 
 global GIGA_LEAF_DOMAIN: Field = 0x0000000000000000000000000000000000000000000000474947415f4c454146;
 
@@ -18,7 +17,7 @@ global GIGA_LEAF_DOMAIN: Field = 0x000000000000000000000000000000000000000000000
  *                                |               commitment        otherLeafs..         |                 \
  * to refer to recipient          |              /     |    \                             # needed to verify leaf_index since we need it for the nullifier
  * without knowing                |             /  asset_id  amount
- * their chain or pubKey       pre_commitment_hash          \                                
+ * their chain or pubKey       pre_commit_hash              \                                
  *         \                  /   |      \        \          \                            
  *        ----owner_hash-------  shared_  CIRCUIT_ \   wraptoad.sol -> poseidon2(packedGigaRanges0,packedGigaRanges1, wrapperId )          # for permissioned shielded minting, we should do poseidon here so circuit can do it. + we need to tell wrapperFactoryAddr that it was minted in shielded (so you can block unwrapping), maybe timestamp the mint in asset_id so wrapper factory can refuse unshields of mints passed a time window. Also kind of need a account based note to track total amount minted, 
  *        /               |       nonce   CONTRACT  \                                                                    \                       |                                 # for permissionless / ico / payed mints/ we need a different way of thinking. 1. Shielded pay + commit to future time stamp. 2. read randao at that time stamp + mint + commitment has timestamp, then offchain + wrapperFactory derives attribute from that randao as seed.
@@ -30,7 +29,7 @@ global GIGA_LEAF_DOMAIN: Field = 0x000000000000000000000000000000000000000000000
  *                                                                               \    
  *                            # note: normal people usually will share            # This example of swaptoad. But can also be: nulltoad, atomictoad, multitoad   
  *                            only thier owner_hash or owner_key_hash             # deferred_inclusion: pre_nullifier, deferred_root.  
- *                            If they want the sender to pick which chain         # WARNING note that anyone shielding can put anything they want into pre_commitment_hash, thus also circuit_component_storage_hash
+ *                            If they want the sender to pick which chain         # WARNING note that anyone shielding can put anything they want into pre_commit_hash, thus also circuit_component_storage_hash
  *                            They can rotate nullifier_secret to stay            # SO DO NOT TRACK THINGS LIKE AMOUNTS IN THERE
  *                            More anon, but that is not a big issue, since
  *                            onchain. No-one knows they recieved money, only sender knows
@@ -55,13 +54,13 @@ global GIGA_LEAF_DOMAIN: Field = 0x000000000000000000000000000000000000000000000
  *                            nullifier_secret = h(nullifier_secret_root, counter, "<ACCOUNT_TYPE>")
  *                            TODO clean up this brain dump and put into WALLET_SDK_MINDFULLNESS.md
  *
-*/  
+*/
 pub fn hash_giga_leaf(local_root: Field, local_edge_index: Field) -> Field {
     Poseidon2::hash([local_root, local_edge_index, GIGA_LEAF_DOMAIN], 3)
 }
 
-pub fn hash_commitment(pre_commitment_hash: Field, asset_id: Field, amount: Field) -> Field {
-    Poseidon2::hash([pre_commitment_hash, asset_id, amount], 3)
+pub fn hash_commit(pre_commit_hash: Field, asset_id: Field, amount: Field) -> Field {
+    Poseidon2::hash([pre_commit_hash, asset_id, amount], 3)
 }
 
 pub fn hash_circuit_component_storage(
@@ -70,13 +69,11 @@ pub fn hash_circuit_component_storage(
     Poseidon2::hash(circuit_comp_storage, CIRCUIT_COMP_STORAGE_SIZE)
 }
 
-pub fn hash_circuit_component_auth_sig(
-    inputs: [Field; CIRCUIT_COMP_AUTH_SIZE],
-) -> Field {
+pub fn hash_circuit_component_auth_sig(inputs: [Field; CIRCUIT_COMP_AUTH_SIZE]) -> Field {
     Poseidon2::hash(inputs, CIRCUIT_COMP_AUTH_SIZE)
 }
 
-pub fn hash_pre_commitment(
+pub fn hash_pre_commit(
     owner_hash: Field,
     shared_nonce: Field,
     circuit_comp_selector: Field,
@@ -95,19 +92,11 @@ pub fn hash_pre_commitment(
 // warptoad address reveals on which chain it is on and which does not.
 // otherwise owner_keys_hash is the same every time and sender can guess the giga_index
 pub fn hash_owner(owner_keys_hash: Field, giga_index: Field) -> Field {
-    Poseidon2::hash(
-        [owner_keys_hash, giga_index],
-        2,
-    )
+    Poseidon2::hash([owner_keys_hash, giga_index], 2)
 }
 
-
-
 pub fn hash_owner_keys(pub_key: PubKey, nullifier_secret: Field) -> Field {
-    Poseidon2::hash(
-        [pub_key.x, pub_key.y, nullifier_secret],
-        3,
-    )
+    Poseidon2::hash([pub_key.x, pub_key.y, nullifier_secret], 3)
 }
 
 pub fn hash_nullifier(
@@ -118,16 +107,16 @@ pub fn hash_nullifier(
     owner_keys_hash: Field,
 ) -> Field {
     // @giga_leaf_index,local_leaf_index
-    // using indexes as a protocol gauranteed nonce, 
+    // using indexes as a protocol gauranteed nonce,
     // So an bad actor can't create 2 commitment that result in the same nullifier.
     // That prevents swap/atomic toad from accepting payment that actually is a burn
 
     // @owner_keys_hash
-    // is added to guarantee that only holder of spending key can nullify shit. 
+    // is added to guarantee that only holder of spending key can nullify shit.
     // (or in swap/atomic-toad, the one with valid fill-able auth-key, same principle)
     // like imagine everything is leaked, but spending key is not (it was on a hw wallet)
     // Now with nulltoad you can just yeet nullifiers onchain without the circuit checking it
-    // hash([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index]) is all shit you can 
+    // hash([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index]) is all shit you can
     // get without knowing that spending key on that hardware wallet.
     // but adding owner_keys_hash + verify spend signature to nulltoad and nullifier, and suddenly attacker needs that key on the hardware wallet
     // other circuit_components do verify real inclusion, so owner_keys_hash is just to patch the gap nulltoad created
@@ -154,13 +143,17 @@ pub fn hash_fake_nullifier(nonce: Field) -> Field {
 }
 
 // 2 things that prevent infinite mint bugs here
-// FAKE_COMMITMENT_DOMAIN sits at asset_id, which is never a valid asset_id
-// commitment_hashes are 3 inputs not 2
-pub fn hash_fake_commitment(nonce: Field) -> Field {
-    Poseidon2::hash([nonce, FAKE_COMMITMENT_DOMAIN], 2)
+// FAKE_COMMIT_DOMAIN sits at asset_id, which is never a valid asset_id
+// commit_hashes are 3 inputs not 2
+pub fn hash_fake_commit(nonce: Field) -> Field {
+    Poseidon2::hash([nonce, FAKE_COMMIT_DOMAIN], 2)
 }
 
 // the 2 packs are the 6 giga index ranges this asset trusts, see GIGA_INDEX_BITS in constants.nr
-pub fn hash_asset_id(packed_giga_ranges_0: Field, packed_giga_ranges_1: Field, wrapper_id: Field) -> Field {
+pub fn hash_asset_id(
+    packed_giga_ranges_0: Field,
+    packed_giga_ranges_1: Field,
+    wrapper_id: Field,
+) -> Field {
     Poseidon2::hash([packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id], 3)
 }

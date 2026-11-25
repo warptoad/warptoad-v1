@@ -1,4 +1,4 @@
-use crate::lib::constants::{ CIRCUIT_COMP_STORAGE_SIZE};
+use crate::lib::constants::CIRCUIT_COMP_STORAGE_SIZE;
 
 pub struct ProvenCircuitCompStorage {
     pub selector: Field,

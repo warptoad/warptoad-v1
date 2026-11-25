@@ -7,8 +7,8 @@ use crate::types::{
     internal::{CircuitCompInputs, ProvenCommitLeaf, PubKeyOffSets, SwapToadStorageOffsets},
     private_inputs::PubKey,
 };
-use crate::types::public_inputs::PubInputs;
 use crate::types::private_inputs::PrivInputs;
+use crate::types::public_inputs::PubInputs;
 
 //--------------offsets/constants-------------------
 // pub: join_split reads the shared_nullifier_secret slot too, for cancels
@@ -38,7 +38,6 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
     pub_in: PubInputs<SIZE>,
     priv_in: PrivInputs<DEPTH, SIZE, AUTH_HASH_SIZE>,
     circ_in: CircuitCompInputs<SIZE>,
-
 ) {
     // swaptoad sleeps if SWAP_TOAD_SELECTOR was never in the auth_sig
     // TODO decide if a SWAP_TOAD_SELECTOR is also used for atomic swap
@@ -47,7 +46,9 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
     if (circ_in.auth_selector == SWAP_TOAD_SELECTOR) {
         // 2 swaptoads in one proof? Or just use atomic toads timelock
         assert(
-            pub_in.time_stamps.proof_expire_time_stamp.lt(priv_in.auth.inputs[SWAPTOAD_ORDER_OFFSETS.expiry]),
+            pub_in.time_stamps.proof_expire_time_stamp.lt(
+                priv_in.auth.inputs[SWAPTOAD_ORDER_OFFSETS.expiry],
+            ),
             "`proof_expire_time_stamp` needs to be before a swaptoads order expiry",
         );
         assert(priv_in.auth.pub_key.x != 0x00, "swaptoad needs an auth signature");
@@ -85,7 +86,10 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
                 };
                 assert(priv_in.auth.pub_key == pub_key_storage, "invalid auth pubkey");
                 assert(
-                    lower_or_equal(pub_in.time_stamps.proof_expire_time_stamp, commit_auth_expiry),
+                    lower_or_equal(
+                        pub_in.time_stamps.proof_expire_time_stamp,
+                        commit_auth_expiry,
+                    ),
                     "`proof_expire_time_stamp` needs to be before the maker orders spend commitments auth expiry inside the circuit component storage",
                 );
                 check_root(
@@ -95,8 +99,8 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
                     "[TOADSWAP] in_maker_spend_commit",
                 );
                 assert(
-                    (priv_in.actual_amount_spend_commitments > i),
-                    "maker needs to nullify more spend commitments then actual_amount_spend_commitments allows",
+                    (priv_in.real_spend_commits > i),
+                    "maker needs to nullify more spend commitments then real_spend_commits allows",
                 );
                 assert(
                     in_maker_spend_commit.giga.index == pub_in.roots.current_giga_index,
@@ -125,13 +129,13 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
             let maker_new_commit: Field =
                 priv_in.auth.inputs[SWAPTOAD_ORDER_OFFSETS.maker_new_commit + i];
             if (maker_new_commit != 0x00) {
-                let in_new_commit_hash: Field = pub_in.recipient_commitments_hashes[i];
+                let in_new_commit_hash: Field = pub_in.new_commit_hashes[i];
                 assert(
                     (maker_new_commit == in_new_commit_hash),
                     "expected maker_new_commit hash does not line up with new_commit_hashes in public inputs",
                 );
                 assert(
-                    pub_in.unshielding_commitments[i].asset_id == 0x00,
+                    pub_in.unshielding_commits[i].asset_id == 0x00,
                     "maker commitments cannot unshield",
                 );
 

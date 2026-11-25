@@ -27,7 +27,7 @@ pub global CIRCUIT_SIZE: u32 = 4;
 // but not other way around.
 pub global SWAP_TOAD_ORDER_SIZE: u32 = CIRCUIT_SIZE - 1;
 pub global SWAP_TOAD_MISC_AUTH_INPUTS: u32 = 1;
-// 3*order_size because maker want to sign either 3 commitment_hash to constrain payment (so ex recieve 3 different asset_ids)
+// 3*order_size because maker want to sign either 3 commit_hash to constrain payment (so ex recieve 3 different asset_ids)
 // Or sell 3 different asset_ids
 // then it also needs to contrain the public messages hashes in the case of recieving 3 payment commitments
 pub global NON_CIRCUIT_COMP_AUTH_INPUTS: u32 = 1;
@@ -68,5 +68,5 @@ pub global SWAP_TIMER_NULLIFIER_SLOT: Field = 0x01;
 //     "0x" + [...new Array(32-unPadded.length).fill("00"), ...unPadded].join("");
 pub global FAKE_NULLIFIER_DOMAIN: Field =
     0x00000000000000000000000000000000000046414b455f4e554c4c4946494552;
-pub global FAKE_COMMITMENT_DOMAIN: Field =
+pub global FAKE_COMMIT_DOMAIN: Field =
     0x000000000000000000000000000000000046414b455f434f4d4d49544d454e54;

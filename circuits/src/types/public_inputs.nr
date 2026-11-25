@@ -12,7 +12,7 @@ pub struct TimeStamps {
 }
 
 // every time asset_id == 0, this one not un_shielding
-// any index of unshielded_commitment corresponds to pub recipient_commitments_hashes
+// any index of unshielded_commit corresponds to pub new_commit_hashes
 // and those should get skipped in merkle tree insertion
 pub struct UnshieldingCommit {
     pub recipient: Field,
@@ -30,7 +30,7 @@ pub struct PubInputs<let SIZE: u32> {
     pub time_stamps: TimeStamps,
     pub public_hash: Field,
     pub message_hashes: [Field; SIZE],
-    pub unshielding_commitments: [UnshieldingCommit; SIZE],
-    pub nullifiers: [Field; SIZE], // to make `spend_commitments` un spendable
-    pub recipient_commitments_hashes: [Field; SIZE],
+    pub unshielding_commits: [UnshieldingCommit; SIZE],
+    pub nullifiers: [Field; SIZE], // to make `spend_commits` un spendable
+    pub new_commit_hashes: [Field; SIZE],
 }
