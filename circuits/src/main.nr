@@ -211,7 +211,7 @@ fn main(
     let owner_hash: Field = hash_owner(owner_keys_hash, pub_in.roots.current_giga_index);
     // @warning: THESE COMMITMENTS ARE NOT VERIFIED, only that commitment+proof = root, but THAT ROOT CAN BE INVALID
     // the `circuit_component` functions below should check if those roots are valid!
-    let spend_commitments_and_roots: [ProvenCommitLeaf; CIRCUIT_SIZE] =
+    let proven_commits: [ProvenCommitLeaf; CIRCUIT_SIZE] =
         // local_root is passed here, ONLY TO SKIP giga_root proof checks. IT IS NOT VERIFIED
         proof_root_of_commitments(
             priv_in.spend_commitments,
@@ -257,35 +257,13 @@ fn main(
     //
 
     // first one pick what to spend from
-    let circuit_comp_inputs: CircuitCompInputs<CIRCUIT_SIZE> = CircuitCompInputs {
-        local_root: pub_in.roots.local_root,
-        giga_root: pub_in.roots.giga_root,
-        current_giga_index: pub_in.roots.current_giga_index,
-        proof_expire_time_stamp: pub_in.time_stamps.proof_expire_time_stamp,
-        historic_time_stamp: pub_in.time_stamps.historic_time_stamp,
-        message_hashes: pub_in.message_hashes,
-        public_hash: pub_in.public_hash,
-        unshielding_commitments: pub_in.unshielding_commitments,
-        nullifiers: pub_in.nullifiers,
-        recipient_commitments_hashes: pub_in.recipient_commitments_hashes,
-        recipient_commitments: priv_in.recipient_commitments,
-        actual_amount_recipient_commitments: priv_in.actual_amount_recipient_commitments,
-        spend_commitments_and_roots: spend_commitments_and_roots,
-        actual_amount_spend_commitments: priv_in.actual_amount_spend_commitments,
-        nullifier_secret: priv_in.owner.nullifier_secret,
-        auth_sig_inputs: priv_in.auth.inputs,
-        auth_sig_pubkey: priv_in.auth.pub_key,
+    let circ_comp_in: CircuitCompInputs<CIRCUIT_SIZE> = CircuitCompInputs {
+        proven_commits: proven_commits,
         owner_keys_hash,
         owner_hash,
+        auth_selector,
     };
     // --------------- circuit components ----------------
-    // is okay, join_split takes over if auth_selector is set to anything unkown
-    // assert(
-    //     (auth_selector == SWAP_TOAD_SELECTOR) | (auth_selector == JOIN_SPLIT_SELECTOR),
-    //     "unkown auth_selector",
-    // );
-
-    //
     for i in 0..CIRCUIT_SIZE {
         assert(
             (priv_in.spend_selectors[i] == SWAP_TOAD_SELECTOR)
@@ -293,26 +271,26 @@ fn main(
             "unkown spend_selector",
         );
     }
-    join_split(circuit_comp_inputs, priv_in.spend_selectors, auth_selector);
-    swaptoad(circuit_comp_inputs, priv_in.spend_selectors, auth_selector);
+    join_split(pub_in, priv_in, circ_comp_in);
+    swaptoad(pub_in, priv_in, circ_comp_in);
     // --------------- ------------------ ----------------
     // @WARNING CONTAINS UNCONSTRAINT CODE
     // TODO remove all unconstraint code and instead just put hints like that in the priv_inputs
     check_accounting(
-        circuit_comp_inputs.recipient_commitments,
+        priv_in.recipient_commitments,
         // circuit components can modify this incase of minting / creating new asset_ids / if accounting already checked somehow
         // but caller needs to be forced to leave those recipient commitments last
-        circuit_comp_inputs.actual_amount_recipient_commitments,
-        circuit_comp_inputs.spend_commitments_and_roots,
+        priv_in.actual_amount_recipient_commitments,
+        circ_comp_in.proven_commits,
         // no need to modify this one. Larger totals are harmless in anycase (AFAIK)
         // i dont see a circuit component reading a commitment and then that thing tripping up account somehow? Nah
-        circuit_comp_inputs.actual_amount_spend_commitments,
+        priv_in.actual_amount_spend_commitments,
     );
 
     // @WARNING every circuit component should either block unshield by doing assert(unshielding_commitment.asset_id == 0x00)
     // or correctly check accounting on these unshielding_commitments
     for i in 0..CIRCUIT_SIZE {
-        let spend_commit: ProvenCommitLeaf = circuit_comp_inputs.spend_commitments_and_roots[i];
+        let spend_commit: ProvenCommitLeaf = circ_comp_in.proven_commits[i];
         let unshielding_commitment: UnshieldingCommit = pub_in.unshielding_commitments[i];
         let recipient_commitment: CommitRecipientData = priv_in.recipient_commitments[i];
         let commit_hash: Field = pub_in.recipient_commitments_hashes[i];

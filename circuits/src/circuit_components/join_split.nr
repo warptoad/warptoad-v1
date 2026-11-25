@@ -5,31 +5,33 @@ use crate::lib::{
     misc::check_root,
 };
 use crate::types::internal::{CircuitCompInputs, ProvenCommitLeaf};
+use crate::types::public_inputs::PubInputs;
+use crate::types::private_inputs::PrivInputs;
 
-pub fn join_split<let SIZE: u32>(
-    inputs: CircuitCompInputs<SIZE>,
-    spend_selectors: [Field; SIZE],
-    // join_split does not care about auth
-    auth_selector: Field,
+pub fn join_split<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
+    pub_in: PubInputs<SIZE>,
+    priv_in: PrivInputs<DEPTH, SIZE, AUTH_HASH_SIZE>,
+    circ_in: CircuitCompInputs<SIZE>,
+
 ) {
     for i in 0..SIZE {
         // ----------- spend commitment --------------------------
         // join_split wakes up only if spend_selector said so.
         if (
             // swaptoad is in here. So you can cancel a trade just by spending it
-            (spend_selectors[i] == JOIN_SPLIT_SELECTOR)
-                & (i < inputs.actual_amount_spend_commitments)
+            (priv_in.spend_selectors[i] == JOIN_SPLIT_SELECTOR)
+                & (i < priv_in.actual_amount_spend_commitments)
         ) {
-            let spend_commitment: ProvenCommitLeaf = inputs.spend_commitments_and_roots[i];
+            let spend_commitment: ProvenCommitLeaf = circ_in.proven_commits[i];
             check_root(
                 spend_commitment,
-                inputs.local_root,
-                inputs.giga_root,
+                pub_in.roots.local_root,
+                pub_in.roots.giga_root,
                 "[JOIN_SPLIT] spend_commitment",
             );
             // owner (typicaly costumized by circuit components)
             assert(
-                spend_commitment.commit.owner_hash == inputs.owner_hash,
+                spend_commitment.commit.owner_hash == circ_in.owner_hash,
                 "Every spend commitment in join_split needs to have the owner_hash from the owner signature",
             );
 
@@ -41,7 +43,7 @@ pub fn join_split<let SIZE: u32>(
                 spend_commitment.circuit_comp.storage[SWAPTOAD_STORAGE_OFFSETS
                     .shared_nullifier_secret]
             } else if (spend_commitment.circuit_comp.selector == JOIN_SPLIT_SELECTOR) {
-                inputs.nullifier_secret
+                priv_in.owner.nullifier_secret
             } else {
                 assert(false, "spend_commitment ${i} contains unrecognized circuit_comp_selector");
                 0x00
@@ -53,9 +55,9 @@ pub fn join_split<let SIZE: u32>(
                 spend_commitment.local.index,
                 // proven by the owner_hash assert above. Also for a swaptoad commitment, so a cancel here
                 // and a fill in swaptoad give the same nullifier
-                inputs.owner_keys_hash,
+                circ_in.owner_keys_hash,
             );
-            assert(nullifier == inputs.nullifiers[i], "nullifier mismatch");
+            assert(nullifier == pub_in.nullifiers[i], "nullifier mismatch");
         }
     }
 }
