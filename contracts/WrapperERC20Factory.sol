@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
+// @WARNING packedGigaRanges0 AND packedGigaRanges1 ARE NEVER SET. THEY ARE 0, SO EVERY ASSET ONLY TRUSTS GIGA INDEX 0.
+// SET REAL RANGES IN THE CONSTRUCTOR BEFORE THIS GOES ANYWHERE NEAR A SECOND CHAIN!
+
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Create2} from "@openzeppelin/contracts/utils/Create2.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";

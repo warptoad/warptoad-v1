@@ -189,26 +189,6 @@ fn proof_root_of_commitments<let MAX_DEPTH: u32, let SIZE: u32>(
     proven_commitments
 }
 
-fn check_root<let STRING_SIZE: u32>(
-    commitment: ProvenCommitLeaf,
-    local_root: Field,
-    giga_root: Field,
-    // just for debug
-    commitment_name: str<STRING_SIZE>,
-) {
-    if commitment.giga.root == 0 {
-        assert(
-            commitment.local.root == local_root,
-            f"commitment: {commitment_name} spend was local only but does not match local_root from public inputs",
-        );
-    } else {
-        assert(
-            commitment.giga.root == giga_root,
-            f"commitment: {commitment_name} spend was *not* local and does not match giga_root from public inputs",
-        );
-    }
-}
-
 fn verify_signature(pub_key: PubKey, signature: Signature, sig_hash: Field) -> bool {
     eddsa_verify::<PoseidonHasher>(
         pub_key.x,
@@ -218,10 +198,6 @@ fn verify_signature(pub_key: PubKey, signature: Signature, sig_hash: Field) -> b
         signature.y,
         sig_hash,
     )
-}
-
-fn lower_or_equal(a: Field, b: Field) -> bool {
-    !b.lt(a)
 }
 
 // TODO remember to pad timestamps a bit, by just waiting a extra random amount of time. So not to finger print txs proof time
@@ -247,7 +223,8 @@ fn main(
         );
 
     // the contract hashes everything public the spender has to authorize into public_hash:
-    // message hashes, unshielding commitments, nullifiers and recipient commitment hashes. See `Warptoad.formatPublicInputs`
+    // proof_expire_time_stamp, message hashes, unshielding commitments, nullifiers and recipient commitment hashes.
+    // See `Warptoad.formatPublicInputs`. The time stamp is in there so a signature can't be used forever
     // the nullifiers stand in for the spend commitments, each real one is tied to its commitment by a circuit component
     // so signing that one field is enough. And a prover that is not the signer can't change any of it
     assert(

@@ -1,6 +1,9 @@
-use crate::check_root;
 use crate::circuit_components::swaptoad::SWAPTOAD_STORAGE_OFFSETS;
-use crate::lib::{constants::{JOIN_SPLIT_SELECTOR, SWAP_TOAD_SELECTOR}, hashing::hash_nullifier};
+use crate::lib::{
+    constants::{JOIN_SPLIT_SELECTOR, SWAP_TOAD_SELECTOR},
+    hashing::hash_nullifier,
+    misc::check_root,
+};
 use crate::types::internal::{CircuitCompInputs, ProvenCommitLeaf};
 
 pub fn join_split<let SIZE: u32>(
@@ -29,10 +32,6 @@ pub fn join_split<let SIZE: u32>(
                 spend_commitment.commit.owner_hash == inputs.owner_hash,
                 "Every spend commitment in join_split needs to have the owner_hash from the owner signature",
             );
-            // assert(
-            //     spend_commitment.circuit_comp_selector == spend_selectors[i],
-            //     "can't spend this commitment",
-            // );
 
             // nullifier (typicaly customized by circuit components)
             // swaptoad re-uses join_split for cancels. But it derives it differently so we do:

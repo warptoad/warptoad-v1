@@ -1,4 +1,4 @@
-use crate::lower_or_equal;
+use crate::lib::misc::lower_or_equal;
 use crate::types::{internal::ProvenCommitLeaf, private_inputs::CommitRecipientData};
 
 // makes a array of indexes that point the same asset_id to the same index.

@@ -476,9 +476,11 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
     /**
      * @notice lays out the public inputs in the order the circuit expects them, see `PubInputs` in circuits/src/main.nr
      * public so the sdk can debug against it
-     * @dev `public_hash` is computed in here: keccak31Byte(abi.encode(message hashes, unshielding commitments,
-     * nullifiers, recipient commitment hashes)), everything public the spender has to authorize. The circuit checks
-     * the spender's signature over it, so nobody else can change any of it, not even whoever builds the proof.
+     * @dev `public_hash` is computed in here: keccak31Byte(abi.encode(proofExpireTimeStamp, message hashes,
+     * unshielding commitments, nullifiers, recipient commitment hashes)), everything public the spender has to authorize.
+     * The circuit checks the spender's signature over it, so nobody else can change any of it, not even whoever
+     * builds the proof. proofExpireTimeStamp is in there so a signature stops working at some point: without it
+     * a prover that got one can sit on it and submit the tx whenever they want.
      * Mirrored by `hashPublic` in src/hashing.ts
      * @param _messages: each one is hashed into the circuit's `message_hashes`, keccak31Byte(message). Mirrored by
      * `hashMessages` in src/messages.ts
@@ -524,6 +526,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         publicInputs[7] = bytes32(
             keccak31Byte(
                 abi.encode(
+                    // first on purpose: any later and reading _timeStamps is "stack too deep"
+                    _timeStamps.proofExpireTimeStamp,
                     messageHashes,
                     _unshieldingCommitments,
                     _nullifiers,

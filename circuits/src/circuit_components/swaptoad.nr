@@ -1,7 +1,7 @@
-use crate::{check_root, lower_or_equal};
 use crate::lib::{
     constants::{NON_CIRCUIT_COMP_AUTH_INPUTS, SWAP_TOAD_ORDER_SIZE, SWAP_TOAD_SELECTOR},
     hashing::{hash_nullifier, hash_owner},
+    misc::{check_root, lower_or_equal},
 };
 use crate::types::{
     internal::{CircuitCompInputs, ProvenCommitLeaf, PubKeyOffSets, SwapToadStorageOffsets},
@@ -101,7 +101,7 @@ pub fn swaptoad<let SIZE: u32>(
                 );
                 assert(
                     in_maker_spend_commit.circuit_comp.selector == SWAP_TOAD_SELECTOR,
-                    "only commitments with JOIN_SPLIT_SELECTOR can be used to fill a trade",
+                    "only commitments with SWAP_TOAD_SELECTOR can be used to fill a trade",
                 );
                 assert(
                     in_maker_spend_commit.commit.owner_hash == owner_hash,
