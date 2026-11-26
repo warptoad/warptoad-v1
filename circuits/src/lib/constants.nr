@@ -41,6 +41,18 @@ pub global CIRCUIT_COMP_STORAGE_EMPTY_HASH: Field =
 // no tree resets: at ~12M leaves/day 2^40 lasts ~250 years, quantum breaks bn254 first
 pub global MAX_TREE_DEPTH: u32 = 40;
 
+
+pub global MAX_AUTH_SIGS: u32 = 6;
+// TODO assert this number does not go higher then MAX_AUTH_SIGS and CIRCUIT_SIZE
+// one use case for 2 swaps that is important
+// user swaps 1 nft for another users 1 nft.
+// but user has no eth for gas, only DAI. That other user also has no eth. So who pays? 
+// A second market maker!
+// so i 1 proof, 1 tx:
+// swap nft #420 for nft #120 (mark x tony)
+// swap 1 DAI for 0.0005 eth (tony x maria)
+pub global MAX_TOAD_SWAPS: u32 = 2;
+
 // asset_id = poseidon2(packed_giga_ranges_0, packed_giga_ranges_1, wrapper_id)
 // a giga index is never more then MAX_TREE_DEPTH bits. So one Field fits 3 ranges: 6 numbers of 40 bits = 240 bits
 //   | first_0 | last_0 | first_1 | last_1 | first_2 | last_2 |     <- first_0 sits in the lowest 40 bits
@@ -70,3 +82,6 @@ pub global FAKE_NULLIFIER_DOMAIN: Field =
     0x00000000000000000000000000000000000046414b455f4e554c4c4946494552;
 pub global FAKE_COMMIT_DOMAIN: Field =
     0x000000000000000000000000000000000046414b455f434f4d4d49544d454e54;
+
+
+

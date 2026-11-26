@@ -1,4 +1,4 @@
-use crate::lib::constants::CIRCUIT_COMP_STORAGE_SIZE;
+use crate::lib::constants::{CIRCUIT_COMP_STORAGE_SIZE, MAX_AUTH_SIGS};
 
 pub struct ProvenCircuitCompStorage {
     pub selector: Field,
@@ -32,7 +32,7 @@ pub struct CircuitCompInputs<let SIZE: u32> {
     pub proven_commits: [ProvenCommitLeaf; SIZE],
     // of the owner that signed public_hash
     pub owner_keys_hash: Field,
-    pub auth_selector: Field,
+    pub auth_selectors: [Field; MAX_AUTH_SIGS],
 }
 
 pub struct PubKeyOffSets {

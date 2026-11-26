@@ -1,5 +1,5 @@
 use crate::lib::{
-    constants::{CIRCUIT_COMP_STORAGE_SIZE, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK},
+    constants::{CIRCUIT_COMP_STORAGE_SIZE, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK, MAX_AUTH_SIGS},
     merkle::LeafAndIndexInclusionProof,
 };
 
@@ -16,7 +16,8 @@ pub struct PrivInputs<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32> {
     // dont need timestamps, these are only used as source of truth not intent, same with root data
     // secret owner data
     pub owner: OwnerInputs,
-    pub auth: AuthInputs<AUTH_HASH_SIZE>,
+    pub auths: [AuthInputs<AUTH_HASH_SIZE>; MAX_AUTH_SIGS],
+    pub real_auths: u32,
     pub spend_selectors: [Field; SIZE],
 }
 // -----------------------------
@@ -42,10 +43,10 @@ pub struct OwnerInputs {
     pub signature: Signature,
 }
 
-pub struct AuthInputs<let AUTH_HASH_SIZE: u32> {
+pub struct AuthInputs<let AUTH_INPUTS_SIZE: u32> {
     pub pub_key: PubKey,
     pub signature: Signature,
-    pub inputs: [Field; AUTH_HASH_SIZE],
+    pub inputs: [Field; AUTH_INPUTS_SIZE],
 }
 // --------------------------------------------
 

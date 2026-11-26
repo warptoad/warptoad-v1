@@ -7,7 +7,8 @@ use crate::lib::{
     check_accounting::check_accounting,
     constants::{
         CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_SIZE, GIGA_INDEX_BITS, GIGA_INDEX_SHIFT, GIGA_RANGE_PACKS,
-        GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH, SWAP_TOAD_SELECTOR,
+        GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_AUTH_SIGS, MAX_TREE_DEPTH,
+        SWAP_TOAD_SELECTOR,
     },
     hashing::{
         hash_asset_id, hash_circuit_component_auth_sig, hash_circuit_component_storage, hash_commit,
@@ -19,7 +20,8 @@ use crate::lib::{
 use crate::types::{
     internal::{CircuitCompInputs, ProvenCommitLeaf},
     private_inputs::{
-        CommitRecipientData, CommitSpendProof, GigaIndexRange, PrivInputs, PubKey, Signature,
+        AuthInputs, CommitRecipientData, CommitSpendProof, GigaIndexRange, PrivInputs, PubKey,
+        Signature,
     },
     public_inputs::{PubInputs, UnshieldingCommit},
 };
@@ -230,15 +232,19 @@ fn main(
         "invalid spend signature",
     );
 
-    if (priv_in.auth.pub_key.x != 0x00) {
-        let auth_sig_hash: Field = hash_circuit_component_auth_sig(priv_in.auth.inputs);
-        assert(
-            verify_signature(priv_in.auth.pub_key, priv_in.auth.signature, auth_sig_hash),
-            "invalid auth signature",
-        );
+    let mut auth_selectors: [Field; MAX_AUTH_SIGS] = std::mem::zeroed();
+    for i in 0..MAX_AUTH_SIGS {
+        if (i < priv_in.real_auths) {
+            let auth: AuthInputs<CIRCUIT_COMP_AUTH_SIZE> = priv_in.auths[i];
+            let auth_sig_hash: Field = hash_circuit_component_auth_sig(auth.inputs);
+            assert(
+                verify_signature(auth.pub_key, auth.signature, auth_sig_hash),
+                "invalid auth signature",
+            );
+            // TODO make offset in constants
+            auth_selectors[i] = auth.inputs[0];
+        }
     }
-    // will accept anything when `priv_in.auth.pub_key.x == 0x00`, but is okay, then it's just a selector
-    let auth_selector: Field = priv_in.auth.inputs[0];
     //
     //  @WARNING: the contract_circuits below needs to at least verify 3 things:
     //      -every root in `spend_commits_and_roots`, all contain valid roots
@@ -251,11 +257,8 @@ fn main(
     //
 
     // first one pick what to spend from
-    let circ_comp_in: CircuitCompInputs<CIRCUIT_SIZE> = CircuitCompInputs {
-        proven_commits: proven_commits,
-        owner_keys_hash,
-        auth_selector,
-    };
+    let circ_comp_in: CircuitCompInputs<CIRCUIT_SIZE> =
+        CircuitCompInputs { proven_commits: proven_commits, owner_keys_hash, auth_selectors };
     // --------------- circuit components ----------------
     for i in 0..CIRCUIT_SIZE {
         assert(
