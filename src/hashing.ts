@@ -120,17 +120,20 @@ export function hashSharedNonceSwaptoad({
 
 /**
  * the circuit's `public_hash`, the way `Warptoad.formatPublicInputs` computes it:
- * keccak31Byte(abi.encode(message hashes, unshielding commitments, nullifiers, recipient commitment hashes)).
+ * keccak31Byte(abi.encode(proof expire time stamp, message hashes, unshielding commitments, nullifiers, recipient commitment hashes)).
  *
  * It is everything public a spender has to authorize, and what the spend signature is made over: the circuit checks
- * the signature against this one field. The nullifiers stand in for the notes being spent, fake slots included
+ * the signature against this one field. The nullifiers stand in for the notes being spent, fake slots included. The
+ * time stamp is in there so the signature stops working when the proof would
  */
 export function hashPublic({
+    proofExpireTimeStamp,
     messageHashes,
     unshieldingCommitments,
     nullifiers,
     recipientCommitmentHashes,
 }: {
+    proofExpireTimeStamp: bigint;
     messageHashes: CircuitSizeFields;
     unshieldingCommitments: UnshieldingCommitmentInput[];
     nullifiers: CircuitSizeFields;
@@ -139,6 +142,7 @@ export function hashPublic({
     return keccak31Byte(
         encodeAbiParameters(
             [
+                { type: "uint256" },
                 { type: "uint256[]" },
                 {
                     type: "tuple[]",
@@ -148,6 +152,7 @@ export function hashPublic({
                 { type: "uint256[]" },
             ],
             [
+                proofExpireTimeStamp,
                 messageHashes,
                 unshieldingCommitments.map(function (u) {
                     return [u.recipient, u.amount, u.packed_giga_ranges_0, u.packed_giga_ranges_1, u.asset_id, u.wrapper_id] as const;
@@ -243,7 +248,7 @@ export function isInGigaRanges(asset: { packedGigaRanges0: bigint; packedGigaRan
  * `hash_nullifier`: Poseidon2([nullifier_secret, shared_nonce, giga_leaf_index, local_leaf_index, owner_keys_hash])
  *
  * `nullifierSecret` is the owner's for a join_split note. A swaptoad note has one of its own in its storage, see
- * `SWAPTOAD_STORAGE_OFFSETS` in circuits/src/main.nr, so a fill and the owner's cancel give the same nullifier
+ * `SWAPTOAD_STORAGE_OFFSETS` in circuits/src/circuit_components/swaptoad.nr, so a fill and the owner's cancel give the same nullifier
  *
  * `ownerKeysHash` is always the `hashOwnerKeys` of the note's owner, also when a taker fills a swaptoad note. It ties
  * the nullifier to the owner's spend key, the nullifier secret alone is not enough to make it

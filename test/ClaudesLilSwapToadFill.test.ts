@@ -33,11 +33,11 @@ import {
     type CircuitSizeFields,
 } from "../src/hashing.js";
 import {
-    emptyProof,
     fakeSpendInput,
     hashNote,
     merkleProofInput,
     noUnshield,
+    padAuths,
     prove,
     pubRoots,
     recipientInput,
@@ -161,7 +161,7 @@ describe("ClaudesLilSwapToadFill", async function () {
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
         const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
-        const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+        const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(bobDai.owner.eddsaKey, publicHash);
 
         const { proof } = await prove(w.backend, circuit as CompiledCircuit, {
@@ -170,25 +170,25 @@ describe("ClaudesLilSwapToadFill", async function () {
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: MESSAGE_HASHES,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes,
+                new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                recipient_commitments: [
+                new_commits: [
                     sealedRecipientInput(fromAlice.change),
                     sealedRecipientInput(fromAlice.payment),
                     recipientInput(bobChange.note),
                     recipientInput(bobUsdc.note),
                 ],
-                actual_amount_recipient_commitments: 4,
-                spend_commitments: [
-                    spendInput(fromAlice.offered, usdc.asset, offeredProof, edgeIndex, gigaIndex, emptyProof(), fromAlice.offeredOwnerKeysHash),
-                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex, gigaIndex),
+                real_new_commits: 4,
+                spend_commits: [
+                    spendInput(fromAlice.offered, fromAlice.offeredOwnerKeysHash, usdc.asset, offeredProof, edgeIndex, gigaIndex),
+                    spendInput(bobDai.note, bobDai.owner.ownerKeysHash, dai.asset, daiProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2003)),
                     fakeSpendInput(nonce(2004)),
                 ],
-                actual_amount_spend_commitments: 2,
+                real_spend_commits: 2,
                 // bob owns the second spend and signs the tx with the keys that note sits under, alice's order signature
                 // authorises the first
                 owner: {
@@ -196,11 +196,14 @@ describe("ClaudesLilSwapToadFill", async function () {
                     nullifier_secret: bobDai.owner.nullifierSecret,
                     signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
                 },
-                auth: {
-                    pub_key: offeredStorage.orderPubKey,
-                    signature: { x: fromAlice.orderSig.R8[0], y: fromAlice.orderSig.R8[1], scalar: fromAlice.orderSig.S },
-                    inputs: fromAlice.order,
-                },
+                auths: padAuths([
+                    {
+                        pub_key: offeredStorage.orderPubKey,
+                        signature: { x: fromAlice.orderSig.R8[0], y: fromAlice.orderSig.R8[1], scalar: fromAlice.orderSig.S },
+                        inputs: fromAlice.order,
+                    },
+                ]),
+                real_auths: 1,
                 // swaptoad checks alice's note against her order, join_split checks bob's own note. Fakes are join_split's
                 spend_selectors: [SWAP_TOAD_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR],
             },

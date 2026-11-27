@@ -480,6 +480,7 @@ describe("Warptoad contracts", async function () {
             const head = 8;
             const messageHashes = messages.map((m) => keccak31Byte(m)) as CircuitSizeFields;
             const publicHash = hashPublic({
+                proofExpireTimeStamp: 7n,
                 messageHashes,
                 unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, packed_giga_ranges_0: u.packedGigaRanges0, packed_giga_ranges_1: u.packedGigaRanges1, asset_id: u.assetId, wrapper_id: u.wrapperId })),
                 nullifiers: nullifiers as CircuitSizeFields,

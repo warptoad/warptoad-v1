@@ -13,6 +13,10 @@ export const SWAP_TOAD_MISC_AUTH_INPUTS = 1;
 export const NON_CIRCUIT_COMP_AUTH_INPUTS = 1;
 // what a swaptoad maker signs: the selector, then new note hashes, spent note hashes and message hashes, then the misc inputs
 export const CIRCUIT_COMP_AUTH_SIZE = NON_CIRCUIT_COMP_AUTH_INPUTS + 3 * SWAP_TOAD_ORDER_SIZE + SWAP_TOAD_MISC_AUTH_INPUTS;
+// how many auth signatures a proof takes. A slot is only verified when it is below `real_auths`
+export const MAX_AUTH_SIGS = 6;
+// how many swaptoad orders one proof can fill. They are the first auth signatures, in the order their notes sit in the slots
+export const MAX_TOAD_SWAPS = 2;
 export const CIRCUIT_COMP_STORAGE_SIZE = 7;
 export const CIRCUIT_COMP_STORAGE_EMPTY: readonly bigint[] = Object.freeze(
     new Array<bigint>(CIRCUIT_COMP_STORAGE_SIZE).fill(0n),

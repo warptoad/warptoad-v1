@@ -36,7 +36,7 @@ export type Note = {
  */
 export type SealedNote = { preCommitmentHash: bigint; assetId: bigint; amount: bigint };
 
-// ------ mirrors of the structs in circuits/src/main.nr ------
+// ------ mirrors of the structs in circuits/src/types/private_inputs.nr and public_inputs.nr ------
 // snake_case on purpose: these are handed to noir_js as is
 
 /** `LeafAndIndexInclusionProof`: one sibling per level, 0 at hoisted levels, padded to MAX_TREE_DEPTH */
@@ -44,45 +44,52 @@ export type MerkleProofInput = { index: bigint; siblings: bigint[] };
 
 export type SignatureInput = { x: bigint; y: bigint; scalar: bigint };
 
-export type CommitmentProofDataInput = {
-    owner_hash: bigint;
-    shared_nonce: bigint;
-    circuit_comp_selector: bigint;
-    circuit_comp_storage: bigint[];
-    asset_id: bigint;
-    amount: bigint;
-    /** preimage of `asset_id` together with `wrapper_id`: the 2 packs of giga index ranges, see `packGigaRanges` */
-    packed_giga_ranges: bigint[];
-    /**
-     * hints. A spend only needs the one range that holds the giga index its leaf was inserted at, so the circuit only
-     * unpacks the pack with that range: `giga_ranges` are the GIGA_RANGES_PER_PACK ranges of
-     * `packed_giga_ranges[giga_pack_index]` and `giga_ranges[giga_range_index]` is the one. Both indexes are u32 in
-     * the circuit, so numbers
-     */
-    giga_pack_index: number;
-    giga_ranges: GigaIndexRange[];
-    giga_range_index: number;
-    wrapper_id: bigint;
-    /** `hashOwnerKeys` of the note's owner. Only read when swaptoad spends the note for its owner, 0 otherwise */
-    owner_keys_hash: bigint;
+/** `CircuitCompProofData`: which circuit component the note is for, and what it stored in it */
+export type CircuitCompProofDataInput = { selector: bigint; storage: bigint[] };
+
+/**
+ * `GigaProofData`: the preimage of the note's asset_id together with `wrapper_id`, plus hints. A spend only needs the
+ * one range that holds the giga index its leaf was inserted at, so the circuit only unpacks the pack with that range:
+ * `ranges` are the GIGA_RANGES_PER_PACK ranges of `packed_ranges[pack_index]` and `ranges[range_index]` is the one.
+ * Both indexes are u32 in the circuit, so numbers
+ */
+export type GigaProofDataInput = {
+    /** the 2 packs of giga index ranges, see `packGigaRanges` */
+    packed_ranges: bigint[];
+    pack_index: number;
+    ranges: GigaIndexRange[];
+    range_index: number;
 };
 
+/**
+ * `PrivInCommitData`: a note being spent. No owner hash and no asset id, the circuit hashes both: the owner hash from
+ * `owner_keys_hash` and the giga index of the chain the spend is on, the asset id from `giga.packed_ranges` and
+ * `wrapper_id`
+ */
+export type CommitmentProofDataInput = {
+    /** `hashOwnerKeys` of the note's owner, whoever spends it */
+    owner_keys_hash: bigint;
+    shared_nonce: bigint;
+    amount: bigint;
+    wrapper_id: bigint;
+    circuit_comp: CircuitCompProofDataInput;
+    giga: GigaProofDataInput;
+};
+
+/** `CommitSpendProof` */
 export type CommitmentSpendProofInput = {
-    commitment: CommitmentProofDataInput;
+    commit: CommitmentProofDataInput;
     local_proof: MerkleProofInput;
     giga_proof: MerkleProofInput;
     local_edge_index: bigint;
 };
 
+/** `CommitRecipientData`: a new note. The leaf is hashed from `pre_commit_hash`, `asset_id` and `amount`, fakes only read the nonce */
 export type CommitmentRecipientDataInput = {
-    owner_hash: bigint;
     shared_nonce: bigint;
-    circuit_comp_selector: bigint;
-    circuit_comp_input: bigint[];
     asset_id: bigint;
     amount: bigint;
-    /** the leaf is hashed from this directly, join_split never checks it against the fields above */
-    pre_commitment_hash: bigint;
+    pre_commit_hash: bigint;
 };
 
 export type UnshieldingCommitmentInput = {
@@ -111,9 +118,9 @@ export type PubInputs = {
     public_hash: bigint;
     /** one per message, the contract recomputes them. See `hashMessages` in messages.ts */
     message_hashes: CircuitSizeFields;
-    unshielding_commitments: UnshieldingCommitmentInput[];
+    unshielding_commits: UnshieldingCommitmentInput[];
     nullifiers: CircuitSizeFields;
-    recipient_commitments_hashes: CircuitSizeFields;
+    new_commit_hashes: CircuitSizeFields;
 };
 
 export type OwnerInputs = { pub_key: PubKey; nullifier_secret: bigint; signature: SignatureInput };
@@ -121,14 +128,17 @@ export type OwnerInputs = { pub_key: PubKey; nullifier_secret: bigint; signature
 export type AuthInputs = { pub_key: PubKey; signature: SignatureInput; inputs: CircuitCompAuthSigInputs };
 
 export type PrivInputs = {
-    recipient_commitments: CommitmentRecipientDataInput[];
+    new_commits: CommitmentRecipientDataInput[];
     /** u32 in the circuit, so a number */
-    actual_amount_recipient_commitments: number;
-    spend_commitments: CommitmentSpendProofInput[];
+    real_new_commits: number;
+    spend_commits: CommitmentSpendProofInput[];
     /** u32 in the circuit, so a number */
-    actual_amount_spend_commitments: number;
+    real_spend_commits: number;
     owner: OwnerInputs;
-    auth: AuthInputs;
+    /** always MAX_AUTH_SIGS long, see `padAuths` in proving.ts. Only the first `real_auths` are verified, and all of those have to be valid */
+    auths: AuthInputs[];
+    /** u32 in the circuit, so a number */
+    real_auths: number;
     /** which circuit component checks spend slot i: JOIN_SPLIT_SELECTOR or SWAP_TOAD_SELECTOR, fake slots included */
     spend_selectors: CircuitSizeFields;
 };

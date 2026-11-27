@@ -43,7 +43,7 @@ import {
     fakeNote,
     fakeSpendInput,
     merkleProofInput,
-    noAuth,
+    padAuths,
     hashNote,
     joinSplitSelectors,
     noUnshield,
@@ -241,39 +241,40 @@ describe("ClaudeLilMessaging", async function () {
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
         const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
-        const publicHash = hashPublic({ messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
-        const sig = signMessage(alice.eddsaKey, publicHash);
-
         const now = (await publicClient.getBlock()).timestamp;
         const ts = { proof_expire_time_stamp: now + 3600n, historic_time_stamp: now - 3600n };
+        const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+        const sig = signMessage(alice.eddsaKey, publicHash);
+
         const { proof } = await prove(backend, circuit as CompiledCircuit, {
             pub_in: {
                 roots: pubRoots(localTree.root, edgeIndex, gigaIndex),
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: messageHashes,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes,
+                new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                recipient_commitments: recipients.map(function (n) {
+                new_commits: recipients.map(function (n) {
                     return recipientInput(n);
                 }),
-                actual_amount_recipient_commitments: 2,
-                spend_commitments: [
-                    spendInput(aliceDeposit, asset, localProof, edgeIndex, gigaIndex),
+                real_new_commits: 2,
+                spend_commits: [
+                    spendInput(aliceDeposit, alice.ownerKeysHash, asset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2005)),
                     fakeSpendInput(nonce(2006)),
                     fakeSpendInput(nonce(2007)),
                 ],
-                actual_amount_spend_commitments: 1,
+                real_spend_commits: 1,
                 owner: {
                     pub_key: alice.pubKey,
                     nullifier_secret: alice.nullifierSecret,
                     signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
                 },
-                auth: noAuth(),
+                auths: padAuths([]),
+                real_auths: 0,
                 spend_selectors: joinSplitSelectors(),
             },
         });
@@ -356,39 +357,40 @@ describe("ClaudeLilMessaging", async function () {
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
         const unshielding = [unshieldInput(bobAddress, bobAsset, 300n), noUnshield(), noUnshield(), noUnshield()];
-        const publicHash = hashPublic({ messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
-        const sig = signMessage(bob.eddsaKey, publicHash);
-
         const now = (await publicClient.getBlock()).timestamp;
         const ts = { proof_expire_time_stamp: now + 3600n, historic_time_stamp: now - 3600n };
+        const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+        const sig = signMessage(bob.eddsaKey, publicHash);
+
         const { proof } = await prove(backend, circuit as CompiledCircuit, {
             pub_in: {
                 roots: pubRoots(localTree.root, edgeIndex, gigaIndex),
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: messageHashes,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes,
+                new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                recipient_commitments: recipients.map(function (n) {
+                new_commits: recipients.map(function (n) {
                     return recipientInput(n);
                 }),
-                actual_amount_recipient_commitments: 1,
-                spend_commitments: [
-                    spendInput(bobNote, bobAsset, localProof, edgeIndex, gigaIndex),
+                real_new_commits: 1,
+                spend_commits: [
+                    spendInput(bobNote, bob.ownerKeysHash, bobAsset, localProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(3004)),
                     fakeSpendInput(nonce(3005)),
                     fakeSpendInput(nonce(3006)),
                 ],
-                actual_amount_spend_commitments: 1,
+                real_spend_commits: 1,
                 owner: {
                     pub_key: bob.pubKey,
                     nullifier_secret: bob.nullifierSecret,
                     signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
                 },
-                auth: noAuth(),
+                auths: padAuths([]),
+                real_auths: 0,
                 spend_selectors: joinSplitSelectors(),
             },
         });

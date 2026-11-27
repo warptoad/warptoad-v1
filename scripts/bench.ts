@@ -36,13 +36,12 @@ import {
     type CircuitSizeFields,
 } from "../src/hashing.js";
 import {
-    emptyProof,
     fakeNote,
     fakeSpendInput,
     hashNote,
     joinSplitSelectors,
     merkleProofInput,
-    noAuth,
+    padAuths,
     noUnshield,
     preCommitmentHashOf,
     pubRoots,
@@ -260,10 +259,10 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
         ...fakeSpendNonces.map((k) => hashFakeNullifier({ nonce: k })),
     ] as CircuitSizeFields;
     const messageHashes = hashMessages(messages);
-    const publicHash = hashPublic({ messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes as CircuitSizeFields });
+    const ts = await w.timeStamps();
+    const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes as CircuitSizeFields });
     const sig = signMessage(owner.eddsaKey, publicHash);
 
-    const ts = await w.timeStamps();
     await proveAndSend(
         name,
         {
@@ -272,17 +271,18 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: messageHashes,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes as CircuitSizeFields,
+                new_commit_hashes: recipientHashes as CircuitSizeFields,
             },
             priv_in: {
-                recipient_commitments: recipients.map((r) => recipientInput(r)),
-                actual_amount_recipient_commitments: outs.length,
-                spend_commitments: [spendInput(spent, side.asset, localProof, edgeIndex, gigaIndex), ...fakeSpendNonces.map((k) => fakeSpendInput(k))],
-                actual_amount_spend_commitments: 1,
+                new_commits: recipients.map((r) => recipientInput(r)),
+                real_new_commits: outs.length,
+                spend_commits: [spendInput(spent, owner.ownerKeysHash, side.asset, localProof, edgeIndex, gigaIndex), ...fakeSpendNonces.map((k) => fakeSpendInput(k))],
+                real_spend_commits: 1,
                 owner: { pub_key: owner.pubKey, nullifier_secret: owner.nullifierSecret, signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S } },
-                auth: noAuth(),
+                auths: padAuths([]),
+                real_auths: 0,
                 spend_selectors: joinSplitSelectors(),
             },
         },
@@ -334,7 +334,7 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
         hashFakeNullifier({ nonce: nonce(5061) }),
     ] as CircuitSizeFields;
     const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
-    const publicHash = hashPublic({ messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+    const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
     const sig = signMessage(bobDai.owner.eddsaKey, publicHash);
 
     await proveAndSend(
@@ -345,26 +345,29 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: messageHashes,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes,
+                new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                recipient_commitments: [sealedRecipientInput(change), sealedRecipientInput(payment), recipientInput(bobChange.note), recipientInput(bobUsdc.note)],
-                actual_amount_recipient_commitments: 4,
-                spend_commitments: [
-                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex, gigaIndex, emptyProof(), offered.owner.ownerKeysHash),
-                    spendInput(bobDai.note, dai.asset, daiProof, edgeIndex, gigaIndex),
+                new_commits: [sealedRecipientInput(change), sealedRecipientInput(payment), recipientInput(bobChange.note), recipientInput(bobUsdc.note)],
+                real_new_commits: 4,
+                spend_commits: [
+                    spendInput(offered.note, offered.owner.ownerKeysHash, usdc.asset, offeredProof, edgeIndex, gigaIndex),
+                    spendInput(bobDai.note, bobDai.owner.ownerKeysHash, dai.asset, daiProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(5060)),
                     fakeSpendInput(nonce(5061)),
                 ],
-                actual_amount_spend_commitments: 2,
+                real_spend_commits: 2,
                 owner: { pub_key: bobDai.owner.pubKey, nullifier_secret: bobDai.owner.nullifierSecret, signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S } },
-                auth: {
-                    pub_key: offeredStorage.orderPubKey,
-                    signature: { x: orderSig.R8[0], y: orderSig.R8[1], scalar: orderSig.S },
-                    inputs: order,
-                },
+                auths: padAuths([
+                    {
+                        pub_key: offeredStorage.orderPubKey,
+                        signature: { x: orderSig.R8[0], y: orderSig.R8[1], scalar: orderSig.S },
+                        inputs: order,
+                    },
+                ]),
+                real_auths: 1,
                 spend_selectors: [SWAP_TOAD_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR],
             },
         },

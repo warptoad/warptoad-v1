@@ -8,7 +8,7 @@
  *      through
  *
  * The spend signature is made over `public_hash`, and the contract computes that itself from what the tx does:
- * message hashes, unshielding commitments, nullifiers and recipient commitment hashes, see
+ * the proof's expiry, message hashes, unshielding commitments, nullifiers and recipient commitment hashes, see
  * `Warptoad.formatPublicInputs` and `hashPublic` in src/hashing.ts. So a prover either proves with the hash of the
  * changed tx, and the signature is not for it, or with the hash alice signed, and the contract's hash differs.
  *
@@ -28,7 +28,7 @@ import {
     hashNote,
     joinSplitSelectors,
     merkleProofInput,
-    noAuth,
+    padAuths,
     noUnshield,
     prove,
     pubRoots,
@@ -88,7 +88,7 @@ describe("ClaudesLilDelegatedProver", async function () {
         function publicSide(unshieldTo: Address, messagesSent: Hex[]) {
             const unshielding = [unshieldInput(unshieldTo, usdc.asset, deposit.amount), noUnshield(), noUnshield(), noUnshield()];
             const messageHashes = hashMessages(messagesSent);
-            const publicHash = hashPublic({ messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+            const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
             return { unshieldTo, messagesSent, unshielding, messageHashes, publicHash };
         }
 
@@ -104,30 +104,31 @@ describe("ClaudesLilDelegatedProver", async function () {
                     time_stamps: ts,
                     public_hash: publicHash,
                     message_hashes: side.messageHashes,
-                    unshielding_commitments: side.unshielding,
+                    unshielding_commits: side.unshielding,
                     nullifiers,
-                    recipient_commitments_hashes: recipientHashes,
+                    new_commit_hashes: recipientHashes,
                 },
                 priv_in: {
-                    // the circuit only compares the address unshielded to with `owner_hash` of the slot, so that is all
-                    // a prover has to change to send the funds somewhere else. The commitment hash stays alice's
-                    recipient_commitments: recipients.map(function (n, slot) {
-                        return slot === 0 ? { ...recipientInput(n), owner_hash: BigInt(side.unshieldTo) } : recipientInput(n);
+                    // the address unshielded to is only in the public inputs, so that is all a prover has to change to
+                    // send the funds somewhere else. The commitment hash stays alice's
+                    new_commits: recipients.map(function (n) {
+                        return recipientInput(n);
                     }),
-                    actual_amount_recipient_commitments: 1,
-                    spend_commitments: [
-                        spendInput(deposit, usdc.asset, depositProof, edgeIndex, gigaIndex),
+                    real_new_commits: 1,
+                    spend_commits: [
+                        spendInput(deposit, alice.ownerKeysHash, usdc.asset, depositProof, edgeIndex, gigaIndex),
                         fakeSpendInput(nonce(2004)),
                         fakeSpendInput(nonce(2005)),
                         fakeSpendInput(nonce(2006)),
                     ],
-                    actual_amount_spend_commitments: 1,
+                    real_spend_commits: 1,
                     owner: {
                         pub_key: alice.pubKey,
                         nullifier_secret: alice.nullifierSecret,
                         signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
                     },
-                    auth: noAuth(),
+                    auths: padAuths([]),
+                    real_auths: 0,
                     spend_selectors: joinSplitSelectors(),
                 },
             });

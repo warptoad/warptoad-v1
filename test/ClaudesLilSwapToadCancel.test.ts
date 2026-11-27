@@ -25,7 +25,7 @@ import {
     hashNote,
     joinSplitSelectors,
     merkleProofInput,
-    noAuth,
+    padAuths,
     noUnshield,
     prove,
     pubRoots,
@@ -99,39 +99,40 @@ describe("ClaudesLilSwapToadCancel", async function () {
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
         const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
-        const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+        const ts = await w.timeStamps();
+        const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(offered.owner.eddsaKey, publicHash);
 
-        const ts = await w.timeStamps();
         const { proof } = await prove(w.backend, circuit as CompiledCircuit, {
             pub_in: {
                 roots: pubRoots(localTree.root, edgeIndex, gigaIndex),
                 time_stamps: ts,
                 public_hash: publicHash,
                 message_hashes: MESSAGE_HASHES,
-                unshielding_commitments: unshielding,
+                unshielding_commits: unshielding,
                 nullifiers,
-                recipient_commitments_hashes: recipientHashes,
+                new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                recipient_commitments: recipients.map(function (n) {
+                new_commits: recipients.map(function (n) {
                     return recipientInput(n);
                 }),
-                actual_amount_recipient_commitments: 1,
-                spend_commitments: [
-                    spendInput(offered.note, usdc.asset, offeredProof, edgeIndex, gigaIndex),
+                real_new_commits: 1,
+                spend_commits: [
+                    spendInput(offered.note, offered.owner.ownerKeysHash, usdc.asset, offeredProof, edgeIndex, gigaIndex),
                     fakeSpendInput(nonce(2005)),
                     fakeSpendInput(nonce(2006)),
                     fakeSpendInput(nonce(2007)),
                 ],
-                actual_amount_spend_commitments: 1,
+                real_spend_commits: 1,
                 // a cancel is the owner spending their own note through join_split: the keys the note sits under, no order needed
                 owner: {
                     pub_key: offered.owner.pubKey,
                     nullifier_secret: offered.owner.nullifierSecret,
                     signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
                 },
-                auth: noAuth(),
+                auths: padAuths([]),
+                real_auths: 0,
                 spend_selectors: joinSplitSelectors(),
             },
         });

@@ -34,7 +34,7 @@ import {
     UNUSED_GIGA_RANGE,
     type CircuitSizeFields,
 } from "../src/hashing.js";
-import { emptyProof, fakeNote, fakeSpendInput, hashNote, joinSplitSelectors, noAuth, noUnshield, recipientInput, spendInput, toNoirInputs } from "../src/proving.js";
+import { emptyProof, fakeNote, fakeSpendInput, hashNote, joinSplitSelectors, noUnshield, padAuths, recipientInput, spendInput, toNoirInputs } from "../src/proving.js";
 import { hashMessages } from "../src/messages.js";
 import type { Asset, GigaIndexRange, Note, WarptoadContract } from "../src/types.js";
 import circuit from "../circuits/target/warptoad_v1.json" with { type: "json" };
@@ -103,6 +103,8 @@ describe("ClaudesLilGigaRanges", async function () {
         const asset: Asset = { packedGigaRanges0, packedGigaRanges1, wrapperId: 0x1234n };
         const assetId = hashAssetId(asset);
         const MESSAGE_HASHES = hashMessages(["0x", "0x", "0x", "0x"] as Hex[]);
+        // nothing checks the time here, but it is in the hash the spender signs
+        const PROOF_EXPIRE_TIME_STAMP = 2n;
 
         /** the hints a prover gives the circuit: `ranges` are the 3 of pack `packIndex`, and `ranges[rangeIndex]` holds the giga index */
         type Hint = { packIndex: number; ranges: GigaIndexRange[]; rangeIndex: number };
@@ -135,14 +137,14 @@ describe("ClaudesLilGigaRanges", async function () {
                 hashFakeNullifier({ nonce: 16n }),
             ] as CircuitSizeFields;
             const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
-            const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+            const publicHash = hashPublic({ proofExpireTimeStamp: PROOF_EXPIRE_TIME_STAMP, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
             const sig = signMessage(eddsaKey, publicHash);
             assert.equal(recipients.length, CIRCUIT_SIZE);
             // `spendInput` refuses a giga index the asset does not trust. So a hint of our own goes in by hand, on top
             // of a spend the sdk does want to build
-            let spend = spendInput(spent, spendAsset, emptyProof(), 0n, hint === undefined ? gigaIndex : RANGES[0].first);
+            let spend = spendInput(spent, ownerKeysHash, spendAsset, emptyProof(), 0n, hint === undefined ? gigaIndex : RANGES[0].first);
             if (hint !== undefined) {
-                spend = { ...spend, commitment: { ...spend.commitment, giga_pack_index: hint.packIndex, giga_ranges: hint.ranges, giga_range_index: hint.rangeIndex } };
+                spend = { ...spend, commit: { ...spend.commit, giga: { ...spend.commit.giga, pack_index: hint.packIndex, ranges: hint.ranges, range_index: hint.rangeIndex } } };
             }
 
             await new Noir(circuit as CompiledCircuit).execute(
@@ -150,22 +152,23 @@ describe("ClaudesLilGigaRanges", async function () {
                     pub_in: {
                         // a tree with only the spent note in it: the root is that leaf and the edge index is 0
                         roots: { local_root: hashNote(spent), local_edge_index: 0n, giga_root: 0n, giga_edge_index: 0n, current_giga_index: gigaIndex },
-                        time_stamps: { proof_expire_time_stamp: 2n, historic_time_stamp: 1n },
+                        time_stamps: { proof_expire_time_stamp: PROOF_EXPIRE_TIME_STAMP, historic_time_stamp: 1n },
                         public_hash: publicHash,
                         message_hashes: MESSAGE_HASHES,
-                        unshielding_commitments: unshielding,
+                        unshielding_commits: unshielding,
                         nullifiers,
-                        recipient_commitments_hashes: recipientHashes,
+                        new_commit_hashes: recipientHashes,
                     },
                     priv_in: {
-                        recipient_commitments: recipients.map(function (r) {
+                        new_commits: recipients.map(function (r) {
                             return recipientInput(r);
                         }),
-                        actual_amount_recipient_commitments: 1,
-                        spend_commitments: [spend, fakeSpendInput(14n), fakeSpendInput(15n), fakeSpendInput(16n)],
-                        actual_amount_spend_commitments: 1,
+                        real_new_commits: 1,
+                        spend_commits: [spend, fakeSpendInput(14n), fakeSpendInput(15n), fakeSpendInput(16n)],
+                        real_spend_commits: 1,
                         owner: { pub_key: pubKey, nullifier_secret: nullifierSecret, signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S } },
-                        auth: noAuth(),
+                        auths: padAuths([]),
+                        real_auths: 0,
                         spend_selectors: joinSplitSelectors(),
                     },
                 }) as InputMap,
@@ -211,7 +214,9 @@ describe("ClaudesLilGigaRanges", async function () {
         it("rejects packs that are not the ones in the asset_id", async () => {
             // the same asset, but the prover claims it also trusts giga index 6
             const [wider0, wider1] = packGigaRanges([...RANGES, { first: 6n, last: 6n }]);
-            await assert.rejects(spendOn(6n, { spendAsset: { ...asset, packedGigaRanges0: wider0, packedGigaRanges1: wider1 } }), /incorrect asset_id/);
+            // the circuit hashes the asset_id from the packs, so other packs are another leaf. That one is not in the local
+            // tree, the spend is then read as coming from another chain, at the giga index of its (empty) giga proof
+            await assert.rejects(spendOn(6n, { spendAsset: { ...asset, packedGigaRanges0: wider0, packedGigaRanges1: wider1 } }), /giga index is not in the giga index range/);
         });
     });
 

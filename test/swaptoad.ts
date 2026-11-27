@@ -42,7 +42,7 @@ import {
     hashNote,
     joinSplitSelectors,
     merkleProofInput,
-    noAuth,
+    padAuths,
     noUnshield,
     preCommitmentHashOf,
     prove,
@@ -71,7 +71,7 @@ export const MESSAGE_HASHES = hashMessages(NO_MESSAGES);
 const noTarget = { wrapperFactory: ZERO_ADDRESS, wrapperArgs: "0x" as Hex };
 const noUnshieldCommitment = unshieldingCommitmentArg(noUnshield());
 /** MockERC20s to reuse on a live chain, anyone can mint them. A missing one gets deployed and its address printed */
-const MOCK_TOKENS: Record<number, { USDC?: Address; DAI?: Address }> = {
+const MOCK_TOKENS: Record<number, { USDC?: Address; DAI?: Address; WETH?: Address }> = {
     11155111: { USDC: "0x5afC539F572A1C4CF4c7FcC4ef3169c232F9c0E4" },
 };
 // the esm build of eddsa-poseidon trips over blakejs' cjs exports under node, the cjs build is fine
@@ -186,7 +186,7 @@ export async function connectSwapToad() {
 /** a mock token, minted to and wrapped by `holder`, with the asset its notes carry */
 export async function setupToken(
     w: SwapToadWorld,
-    symbol: "USDC" | "DAI",
+    symbol: "USDC" | "DAI" | "WETH",
     name: string,
     decimals: number,
     holder: Party,
@@ -212,7 +212,7 @@ export async function setupToken(
 }
 
 /**
- * the circuit_comp_storage of a swaptoad note, see `SWAPTOAD_STORAGE_OFFSETS` in circuits/src/main.nr: the pubkey its
+ * the circuit_comp_storage of a swaptoad note, see `SWAPTOAD_STORAGE_OFFSETS` in circuits/src/circuit_components/swaptoad.nr: the pubkey its
  * orders are signed with, until when that key may be used, and the secret the note is nullified with. That secret is
  * the note's own and not the owner's, so a taker can be given it. The owner can still spend the note with join_split
  * any time, with the same nullifier, and that is the cancel
@@ -266,10 +266,10 @@ export function swapToadStorageOf(note: Note): { orderPubKey: PubKey; authExpiry
 }
 
 /**
- * what a maker signs, see `SWAPTOAD_ORDER_OFFSETS` in circuits/src/main.nr: the swaptoad selector, the hashes of the
+ * what a maker signs, see `SWAPTOAD_ORDER_OFFSETS` in circuits/src/circuit_components/swaptoad.nr: the swaptoad selector, the hashes of the
  * notes they want made, of their notes that pay for them, a message hash per new note, and when the order expires.
- * Entry i of each list is slot i of the fill, a shorter list is padded with 0, which the circuit reads as "nothing of
- * the maker's in this slot"
+ * Entry i of each list is the i-th slot of this order in the fill: the first order a proof fills starts at slot 0, a
+ * second one right after the first. A shorter list is padded with 0 at the end, a 0 before a hash is not allowed
  */
 export function swapToadOrder({ newCommitHashes, spendCommitHashes, messageHashes, expiry }: {
     newCommitHashes: bigint[];
@@ -347,38 +347,39 @@ export async function unshieldAndUnwrap(w: SwapToadWorld, side: TokenSide, note:
     // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
     // computes the same hash, see `hashPublic`
     const unshielding = [unshieldInput(recipient, side.asset, note.amount), noUnshield(), noUnshield(), noUnshield()];
-    const publicHash = hashPublic({ messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
+    const ts = await w.timeStamps();
+    const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
     const sig = signMessage(owner.eddsaKey, publicHash);
 
-    const ts = await w.timeStamps();
     const { proof } = await prove(w.backend, circuit as CompiledCircuit, {
         pub_in: {
             roots: pubRoots(localTree.root, edgeIndex, w.gigaIndex),
             time_stamps: ts,
             public_hash: publicHash,
             message_hashes: MESSAGE_HASHES,
-            unshielding_commitments: unshielding,
+            unshielding_commits: unshielding,
             nullifiers,
-            recipient_commitments_hashes: recipientHashes,
+            new_commit_hashes: recipientHashes,
         },
         priv_in: {
-            recipient_commitments: recipients.map(function (r) {
+            new_commits: recipients.map(function (r) {
                 return recipientInput(r);
             }),
-            actual_amount_recipient_commitments: 1,
-            spend_commitments: [
-                spendInput(note, side.asset, localProof, edgeIndex, w.gigaIndex),
+            real_new_commits: 1,
+            spend_commits: [
+                spendInput(note, owner.ownerKeysHash, side.asset, localProof, edgeIndex, w.gigaIndex),
                 fakeSpendInput(w.nonce(n + 4)),
                 fakeSpendInput(w.nonce(n + 5)),
                 fakeSpendInput(w.nonce(n + 6)),
             ],
-            actual_amount_spend_commitments: 1,
+            real_spend_commits: 1,
             owner: {
                 pub_key: owner.pubKey,
                 nullifier_secret: owner.nullifierSecret,
                 signature: { x: sig.R8[0], y: sig.R8[1], scalar: sig.S },
             },
-            auth: noAuth(),
+            auths: padAuths([]),
+            real_auths: 0,
             spend_selectors: joinSplitSelectors(),
         },
     });

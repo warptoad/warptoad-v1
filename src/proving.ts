@@ -8,7 +8,7 @@ import { Noir, type CompiledCircuit, type InputMap } from "@noir-lang/noir_js";
 import type { UltraHonkBackend } from "@aztec/bb.js";
 import { Trees } from "@warptoad/skinny-fat-imt-js";
 import { toHex, type Address, type Hex, type PublicClient } from "viem";
-import { CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY, GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH } from "./constants.js";
+import { CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_COMP_STORAGE_EMPTY, GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_AUTH_SIGS, MAX_TREE_DEPTH } from "./constants.js";
 import {
     gigaRangeIndexOf,
     hashAssetId,
@@ -90,7 +90,7 @@ export async function syncedTree(
 /**
  * LeanIMT proofs leave out the levels where the node is the last one and sits on the left (nothing to
  * hash with, it just moves up). The circuit wants one sibling per level, so put a 0 at those levels,
- * then pad to MAX_TREE_DEPTH. See LeafAndIndexInclusionProof in circuits/src/merkle.nr
+ * then pad to MAX_TREE_DEPTH. See LeafAndIndexInclusionProof in circuits/src/lib/merkle.nr
  */
 export function alignSiblings(siblings: bigint[], index: bigint, edgeIndex: bigint): bigint[] {
     const aligned: bigint[] = [];
@@ -153,18 +153,15 @@ export function hashNote(n: Note): bigint {
 }
 
 /**
- * a recipient slot of the circuit. It only looks at `pre_commitment_hash`, `asset_id` and `amount`, plus `owner_hash`
- * when the slot unshields. Fakes only need a nonce
+ * a recipient slot of the circuit. It hashes the leaf from `pre_commit_hash`, `asset_id` and `amount`, nothing else of
+ * the note goes in. Fakes only need a nonce
  */
 export function recipientInput(n: Note): CommitmentRecipientDataInput {
     return {
-        owner_hash: n.ownerHash,
         shared_nonce: n.sharedNonce,
-        circuit_comp_selector: selectorOf(n),
-        circuit_comp_input: [...storageOf(n)],
         asset_id: n.assetId,
         amount: n.amount,
-        pre_commitment_hash: preCommitmentHashOf(n),
+        pre_commit_hash: preCommitmentHashOf(n),
     };
 }
 
@@ -173,58 +170,51 @@ export function sealNote(n: Note): SealedNote {
     return { preCommitmentHash: preCommitmentHashOf(n), assetId: n.assetId, amount: n.amount };
 }
 
-/**
- * a recipient slot for a note that was handed over sealed. The fields the prover was never told stay 0, the circuit
- * doesn't read them. Not for an unshield: that slot's `owner_hash` has to be the address unshielded to
- */
+/** a recipient slot for a note that was handed over sealed. The nonce stays 0, the circuit only reads it in a fake slot */
 export function sealedRecipientInput(n: SealedNote): CommitmentRecipientDataInput {
     return {
-        owner_hash: 0n,
         shared_nonce: 0n,
-        circuit_comp_selector: 0n,
-        circuit_comp_input: [...CIRCUIT_COMP_STORAGE_EMPTY],
         asset_id: n.assetId,
         amount: n.amount,
-        pre_commitment_hash: n.preCommitmentHash,
+        pre_commit_hash: n.preCommitmentHash,
     };
 }
 
 /**
- * a spend slot of the circuit. `asset` is the preimage of `n.assetId`, see assets.ts: the circuit checks it hashes
- * to the note's asset_id and that the leaf's giga index is inside one of its ranges. `gigaLeafIndex` is that index:
- * the giga index of the chain the note was inserted on, so this chain's for a spend on the note's own chain. Throws
- * if the asset does not trust it, the circuit would reject the spend. `gigaProof` stays empty for a spend on
- * the note's own chain. `ownerKeysHash` is only for someone else's note that a swaptoad order lets you spend: the
- * circuit checks the note's owner hash is this hash on this chain. Your own notes are checked against the `owner`
- * inputs. Fakes only need a nonce
+ * a spend slot of the circuit. `ownerKeysHash` is the `hashOwnerKeys` of the note's owner, also when a swaptoad order
+ * lets you spend someone else's note: the circuit hashes the note's owner hash from it and the giga index of the chain
+ * the spend is on, so a wrong one gives a leaf that is in no tree. `asset` is the preimage of `n.assetId`, see
+ * assets.ts: the circuit hashes the asset id from it and checks the leaf's giga index is inside one of its ranges.
+ * `gigaLeafIndex` is that index: the giga index of the chain the note was inserted on, so this chain's for a spend on
+ * the note's own chain. Throws if the asset does not trust it, the circuit would reject the spend. `gigaProof` stays
+ * empty for a spend on the note's own chain. Fakes only need a nonce
  */
 export function spendInput(
     n: Note,
+    ownerKeysHash: bigint,
     asset: Asset,
     localProof: MerkleProofInput,
     localEdgeIndex: bigint,
     gigaLeafIndex: bigint,
     gigaProof: MerkleProofInput = emptyProof(),
-    ownerKeysHash: bigint = 0n,
 ): CommitmentSpendProofInput {
     const gigaRangeIndex = gigaRangeIndexOf(asset, gigaLeafIndex);
     if (gigaRangeIndex === -1) throw new Error(`giga index ${gigaLeafIndex} is not in any giga index range of asset ${n.assetId}`);
     // the circuit only unpacks the pack that range is in
     const gigaPackIndex = Math.floor(gigaRangeIndex / GIGA_RANGES_PER_PACK);
     return {
-        commitment: {
-            owner_hash: n.ownerHash,
+        commit: {
             owner_keys_hash: ownerKeysHash,
             shared_nonce: n.sharedNonce,
-            circuit_comp_selector: selectorOf(n),
-            circuit_comp_storage: [...storageOf(n)],
-            asset_id: n.assetId,
             amount: n.amount,
-            packed_giga_ranges: [asset.packedGigaRanges0, asset.packedGigaRanges1],
-            giga_pack_index: gigaPackIndex,
-            giga_ranges: unpackGigaRanges(asset).slice(gigaPackIndex * GIGA_RANGES_PER_PACK, (gigaPackIndex + 1) * GIGA_RANGES_PER_PACK),
-            giga_range_index: gigaRangeIndex % GIGA_RANGES_PER_PACK,
             wrapper_id: asset.wrapperId,
+            circuit_comp: { selector: selectorOf(n), storage: [...storageOf(n)] },
+            giga: {
+                packed_ranges: [asset.packedGigaRanges0, asset.packedGigaRanges1],
+                pack_index: gigaPackIndex,
+                ranges: unpackGigaRanges(asset).slice(gigaPackIndex * GIGA_RANGES_PER_PACK, (gigaPackIndex + 1) * GIGA_RANGES_PER_PACK),
+                range_index: gigaRangeIndex % GIGA_RANGES_PER_PACK,
+            },
         },
         local_proof: localProof,
         giga_proof: gigaProof,
@@ -242,7 +232,7 @@ export const FAKE_ASSET: Asset = { packedGigaRanges0: 0n, packedGigaRanges1: 0n,
 
 /** a spend slot that is not a spend. Pairs with `hashFakeNullifier(nonce)` */
 export function fakeSpendInput(nonce: bigint): CommitmentSpendProofInput {
-    return spendInput(fakeNote(nonce), FAKE_ASSET, emptyProof(), 0n, 0n);
+    return spendInput(fakeNote(nonce), 0n, FAKE_ASSET, emptyProof(), 0n, 0n);
 }
 
 /**
@@ -262,16 +252,25 @@ export function authSigInputs(inputs: bigint[]): CircuitCompAuthSigInputs {
     return [...inputs, ...zeros(CIRCUIT_COMP_AUTH_SIZE - inputs.length)];
 }
 
-/**
- * no auth signature: `pub_key.x == 0` is the sentinel the circuit skips the signature check on, and the 0 where the
- * selector goes keeps every other circuit component asleep. join_split never needs one
- */
+/** fills an auth slot that is not used. The circuit never verifies a slot at or after `real_auths`, so zeros are fine */
 export function noAuth(): AuthInputs {
     return {
         pub_key: { x: 0n, y: 0n },
         signature: { x: 0n, y: 0n, scalar: 0n },
         inputs: authSigInputs([]),
     };
+}
+
+/**
+ * `auths` of the circuit: the auth signatures a tx uses first, padded with `noAuth` to MAX_AUTH_SIGS. `real_auths` is
+ * how many were passed in. join_split never needs one, so that is `padAuths([])` with `real_auths: 0`. Swaptoad orders
+ * come first, in the order their notes sit in the spend and recipient slots
+ */
+export function padAuths(auths: AuthInputs[]): AuthInputs[] {
+    if (auths.length > MAX_AUTH_SIGS) throw new Error(`${auths.length} auth signatures, the circuit takes ${MAX_AUTH_SIGS}`);
+    const padded = [...auths];
+    while (padded.length < MAX_AUTH_SIGS) padded.push(noAuth());
+    return padded;
 }
 
 /** a recipient slot that is a normal shielded commitment, not an unshield */
