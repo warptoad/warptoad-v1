@@ -38,7 +38,7 @@ pub fn join_split<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
             let nullifier_secret: Field = if (
                 spend_commit.circuit_comp.selector == SWAP_TOAD_SELECTOR
             ) {
-                spend_commit.circuit_comp.storage[SWAPTOAD_STORAGE_OFFSETS.shared_nullifier_secret]
+                spend_commit.circuit_comp.storage[SWAPTOAD_STORAGE_OFFSETS.nullifier_secret]
             } else if (spend_commit.circuit_comp.selector == JOIN_SPLIT_SELECTOR) {
                 priv_in.owner.nullifier_secret
             } else {

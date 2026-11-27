@@ -39,9 +39,3 @@ pub struct PubKeyOffSets {
     pub x: u32,
     pub y: u32,
 }
-
-pub struct SwapToadStorageOffsets {
-    pub pub_key: PubKeyOffSets,
-    pub auth_expiry: u32,
-    pub shared_nullifier_secret: u32,
-}

@@ -25,14 +25,15 @@ pub global CIRCUIT_SIZE: u32 = 4;
 // And therefor are part of the verification frame. Which has tight af limits
 
 // but not other way around.
-pub global SWAP_TOAD_ORDER_SIZE: u32 = CIRCUIT_SIZE - 1;
+pub global SWAPTOAD_MAX_SPENDS: u32 = CIRCUIT_SIZE - 1;
+pub global SWAPTOAD_MAX_SENDS: u32 = CIRCUIT_SIZE - 1;
 pub global SWAP_TOAD_MISC_AUTH_INPUTS: u32 = 1;
 // 3*order_size because maker want to sign either 3 commit_hash to constrain payment (so ex recieve 3 different asset_ids)
 // Or sell 3 different asset_ids
 // then it also needs to contrain the public messages hashes in the case of recieving 3 payment commitments
 pub global NON_CIRCUIT_COMP_AUTH_INPUTS: u32 = 1;
 pub global CIRCUIT_COMP_AUTH_SIZE: u32 =
-    NON_CIRCUIT_COMP_AUTH_INPUTS + 3 * SWAP_TOAD_ORDER_SIZE + SWAP_TOAD_MISC_AUTH_INPUTS;
+    NON_CIRCUIT_COMP_AUTH_INPUTS + 3 * SWAPTOAD_MAX_SPENDS + SWAP_TOAD_MISC_AUTH_INPUTS;
 pub global CIRCUIT_COMP_STORAGE_SIZE: u32 = 7;
 pub global CIRCUIT_COMP_STORAGE_EMPTY: [Field; CIRCUIT_COMP_STORAGE_SIZE] = std::mem::zeroed();
 pub global CIRCUIT_COMP_STORAGE_EMPTY_HASH: Field =
