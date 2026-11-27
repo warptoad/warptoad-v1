@@ -1,6 +1,8 @@
 use poseidon::poseidon2::Poseidon2;
 
-pub global CIRCUIT_SIZE: u32 = 4;
+// how many commits 1 proof can nullify, and how many new commits it can create
+pub global MAX_SPENDS: u32 = 4;
+pub global MAX_SENDS: u32 = 6;
 // ORDER SIZE is limited by the max amount of nullifiers emitted
 // 3x nullifiers to spend 3 maker commitments. Then 1x nullifier to spend takers payement commitment
 // But do remember that a maker making a order with 3 different asset_ids, all partially spend commitments
@@ -25,8 +27,9 @@ pub global CIRCUIT_SIZE: u32 = 4;
 // And therefor are part of the verification frame. Which has tight af limits
 
 // but not other way around.
-pub global SWAPTOAD_MAX_SPENDS: u32 = CIRCUIT_SIZE - 1;
-pub global SWAPTOAD_MAX_SENDS: u32 = CIRCUIT_SIZE - 1;
+pub global SWAPTOAD_MAX_SPENDS: u32 = MAX_SPENDS - 1;
+// not MAX_SENDS - 1: a order is still 3 new commits. Making this bigger changes what a maker signs
+pub global SWAPTOAD_MAX_SENDS: u32 = MAX_SPENDS - 1;
 pub global SWAP_TOAD_MISC_AUTH_INPUTS: u32 = 1;
 // 3*order_size because maker want to sign either 3 commit_hash to constrain payment (so ex recieve 3 different asset_ids)
 // Or sell 3 different asset_ids
@@ -44,7 +47,7 @@ pub global MAX_TREE_DEPTH: u32 = 40;
 
 
 pub global MAX_AUTH_SIGS: u32 = 6;
-// TODO assert this number does not go higher then MAX_AUTH_SIGS and CIRCUIT_SIZE
+// TODO assert this number does not go higher then MAX_AUTH_SIGS and MAX_SPENDS
 // one use case for 2 swaps that is important
 // user swaps 1 nft for another users 1 nft.
 // but user has no eth for gas, only DAI. That other user also has no eth. So who pays? 

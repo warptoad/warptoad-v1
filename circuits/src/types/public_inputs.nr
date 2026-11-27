@@ -25,12 +25,12 @@ pub struct UnshieldingCommit {
     pub wrapper_id: Field,
 }
 
-pub struct PubInputs<let SIZE: u32> {
+pub struct PubInputs<let SPENDS: u32, let SENDS: u32> {
     pub roots: PubRootsAndIndexes,
     pub time_stamps: TimeStamps,
     pub public_hash: Field,
-    pub message_hashes: [Field; SIZE],
-    pub unshielding_commits: [UnshieldingCommit; SIZE],
-    pub nullifiers: [Field; SIZE], // to make `spend_commits` un spendable
-    pub new_commit_hashes: [Field; SIZE],
+    pub message_hashes: [Field; SENDS],
+    pub unshielding_commits: [UnshieldingCommit; SENDS],
+    pub nullifiers: [Field; SPENDS], // to make `spend_commits` un spendable
+    pub new_commit_hashes: [Field; SENDS],
 }

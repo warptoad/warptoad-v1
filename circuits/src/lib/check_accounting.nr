@@ -8,14 +8,14 @@ use crate::types::{internal::ProvenCommitLeaf, private_inputs::CommitRecipientDa
 // so you also get ur total in `check_accounting` to be [a,c,nothing,b]
 // @TODO remove this and make the inputs provide these hints
 // i dont like unconstraint functions the scare me :/
-unconstrained fn get_totals_indexes<let SIZE: u32>(
-    spend_commits: [ProvenCommitLeaf; SIZE],
+unconstrained fn get_totals_indexes<let SPENDS: u32, let SENDS: u32>(
+    spend_commits: [ProvenCommitLeaf; SPENDS],
     real_spend_commits: u32,
-    new_commits: [CommitRecipientData; SIZE],
+    new_commits: [CommitRecipientData; SENDS],
     real_new_commits: u32,
-) -> ([u32; SIZE], [u32; SIZE]) {
-    let mut s_indexes: [u32; SIZE] = std::mem::zeroed();
-    let mut r_indexes: [u32; SIZE] = std::mem::zeroed();
+) -> ([u32; SPENDS], [u32; SENDS]) {
+    let mut s_indexes: [u32; SPENDS] = std::mem::zeroed();
+    let mut r_indexes: [u32; SENDS] = std::mem::zeroed();
     //
     for i in 0..real_spend_commits {
         for j in 0..real_spend_commits {
@@ -43,10 +43,10 @@ unconstrained fn get_totals_indexes<let SIZE: u32>(
 // same toadswap, but either checks owner can cancel or taker has sig,
 // bassically circuit contracts can costumize how they check preCommitHash and ownerhash
 // and some also want to do that for the new recipient commitments being created (like toadswap!)
-pub fn check_accounting<let SIZE: u32>(
-    new_commits: [CommitRecipientData; SIZE],
+pub fn check_accounting<let SPENDS: u32, let SENDS: u32>(
+    new_commits: [CommitRecipientData; SENDS],
     real_new_commits: u32,
-    spend_commits_and_roots: [ProvenCommitLeaf; SIZE],
+    spend_commits_and_roots: [ProvenCommitLeaf; SPENDS],
     real_spend_commits: u32,
 ) {
     // @Safety: we let prover dump commitments in any order. And then use a unconstraint function to get the indexes of both
@@ -61,13 +61,14 @@ pub fn check_accounting<let SIZE: u32>(
     // seed asset_ids before the loop so we dont have to check asset_ids[i] == 0x00
     // also needs to be done here and not in loop below
     // since r/s_indexes point forward and check asset_ids before it is filled
-    let mut asset_ids: [Field; SIZE] = std::mem::zeroed();
-    for i in 0..SIZE {
+    // a total is always from a spend commitment, so there are SPENDS totals. Also for the new commits
+    let mut asset_ids: [Field; SPENDS] = std::mem::zeroed();
+    for i in 0..SPENDS {
         asset_ids[i] = spend_commits_and_roots[i].commit.asset_id;
     }
-    let mut spendable: [Field; SIZE] = std::mem::zeroed();
-    let mut spend: [Field; SIZE] = std::mem::zeroed();
-    for i in 0..SIZE {
+    let mut spendable: [Field; SPENDS] = std::mem::zeroed();
+    let mut spend: [Field; SPENDS] = std::mem::zeroed();
+    for i in 0..SPENDS {
         if (i < real_spend_commits) {
             let total_index: u32 = s_indexes[i];
             assert(
@@ -81,7 +82,8 @@ pub fn check_accounting<let SIZE: u32>(
             );
             spendable[total_index] += s_commit.commit.amount;
         }
-
+    }
+    for i in 0..SENDS {
         if (i < real_new_commits) {
             let total_index: u32 = r_indexes[i];
             // a total is always from a spend commitment, so this is compared to the amount of spend commitments
@@ -101,7 +103,7 @@ pub fn check_accounting<let SIZE: u32>(
             assert(lower_or_equal(r_commit.amount, spend[total_index]), "spend overflowed");
         }
     }
-    for i in 0..SIZE {
+    for i in 0..SPENDS {
         assert(spend[i] == spendable[i], "spend and spendable need to add up exactly");
     }
 }

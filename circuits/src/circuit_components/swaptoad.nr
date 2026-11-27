@@ -135,10 +135,10 @@ fn check_sig<let AUTH_HASH_SIZE: u32>(
     assert(auth.pub_key.x != 0x00, "swaptoad needs an auth signature");
 }
 
-fn check_commits<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
-    priv_in: PrivInputs<DEPTH, SIZE, AUTH_HASH_SIZE>,
-    pub_in: PubInputs<SIZE>,
-    circ_in: CircuitCompInputs<SIZE>,
+fn check_commits<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_SIZE: u32>(
+    priv_in: PrivInputs<DEPTH, SPENDS, SENDS, AUTH_HASH_SIZE>,
+    pub_in: PubInputs<SPENDS, SENDS>,
+    circ_in: CircuitCompInputs<SPENDS>,
     auth: AuthInputs<AUTH_HASH_SIZE>,
     mut next_spend_curr: u32,
     mut next_new_curr: u32,
@@ -185,10 +185,10 @@ fn check_commits<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
     (next_spend_curr, next_new_curr)
 }
 
-pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
-    pub_in: PubInputs<SIZE>,
-    priv_in: PrivInputs<DEPTH, SIZE, AUTH_HASH_SIZE>,
-    circ_in: CircuitCompInputs<SIZE>,
+pub fn swaptoad<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_SIZE: u32>(
+    pub_in: PubInputs<SPENDS, SENDS>,
+    priv_in: PrivInputs<DEPTH, SPENDS, SENDS, AUTH_HASH_SIZE>,
+    circ_in: CircuitCompInputs<SPENDS>,
 ) {
     let mut next_spend_curr: u32 = 0;
     let mut next_new_curr: u32 = 0;
@@ -209,7 +209,7 @@ pub fn swaptoad<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
         }
     }
     // check left overs, since next_spend_curr might not cover all spend commits
-    for i in 0..SIZE {
+    for i in 0..SPENDS {
         if (i >= next_spend_curr) {
             assert(
                 priv_in.spend_selectors[i] != SWAP_TOAD_SELECTOR,

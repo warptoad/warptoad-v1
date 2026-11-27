@@ -6,9 +6,9 @@ use crate::circuit_components::{join_split::join_split, swaptoad::swaptoad};
 use crate::lib::{
     check_accounting::check_accounting,
     constants::{
-        CIRCUIT_COMP_AUTH_SIZE, CIRCUIT_SIZE, GIGA_INDEX_BITS, GIGA_INDEX_SHIFT, GIGA_RANGE_PACKS,
-        GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_AUTH_SIGS, MAX_TREE_DEPTH,
-        SWAP_TOAD_SELECTOR,
+        CIRCUIT_COMP_AUTH_SIZE, GIGA_INDEX_BITS, GIGA_INDEX_SHIFT, GIGA_RANGE_PACKS,
+        GIGA_RANGES_PER_PACK, JOIN_SPLIT_SELECTOR, MAX_AUTH_SIGS, MAX_SENDS, MAX_SPENDS,
+        MAX_TREE_DEPTH, SWAP_TOAD_SELECTOR,
     },
     hashing::{
         hash_asset_id, hash_circuit_component_auth_sig, hash_circuit_component_storage, hash_commit,
@@ -200,14 +200,14 @@ fn verify_signature(pub_key: PubKey, signature: Signature, sig_hash: Field) -> b
 // TODO remember to pad timestamps a bit, by just waiting a extra random amount of time. So not to finger print txs proof time
 // TODO remember to domain separate fake nullifiers and commitments,
 fn main(
-    pub_in: pub PubInputs<CIRCUIT_SIZE>,
-    priv_in: PrivInputs<MAX_TREE_DEPTH, CIRCUIT_SIZE, CIRCUIT_COMP_AUTH_SIZE>,
+    pub_in: pub PubInputs<MAX_SPENDS, MAX_SENDS>,
+    priv_in: PrivInputs<MAX_TREE_DEPTH, MAX_SPENDS, MAX_SENDS, CIRCUIT_COMP_AUTH_SIZE>,
 ) {
     let owner_keys_hash: Field =
         hash_owner_keys(priv_in.owner.pub_key, priv_in.owner.nullifier_secret);
     // @warning: THESE COMMITMENTS ARE NOT VERIFIED, only that commitment+proof = root, but THAT ROOT CAN BE INVALID
     // the `circuit_component` functions below should check if those roots are valid!
-    let proven_commits: [ProvenCommitLeaf; CIRCUIT_SIZE] =
+    let proven_commits: [ProvenCommitLeaf; MAX_SPENDS] =
         // local_root is passed here, ONLY TO SKIP giga_root proof checks. IT IS NOT VERIFIED
         proof_root_of_commits(
             priv_in.spend_commits,
@@ -257,10 +257,10 @@ fn main(
     //
 
     // first one pick what to spend from
-    let circ_comp_in: CircuitCompInputs<CIRCUIT_SIZE> =
+    let circ_comp_in: CircuitCompInputs<MAX_SPENDS> =
         CircuitCompInputs { proven_commits: proven_commits, owner_keys_hash, auth_selectors };
     // --------------- circuit components ----------------
-    for i in 0..CIRCUIT_SIZE {
+    for i in 0..MAX_SPENDS {
         assert(
             (priv_in.spend_selectors[i] == SWAP_TOAD_SELECTOR)
                 | (priv_in.spend_selectors[i] == JOIN_SPLIT_SELECTOR),
@@ -285,11 +285,8 @@ fn main(
 
     // @WARNING every circuit component should either block unshield by doing assert(unshielding_commit.asset_id == 0x00)
     // or correctly check accounting on these unshielding_commits
-    for i in 0..CIRCUIT_SIZE {
+    for i in 0..MAX_SPENDS {
         let spend_commit: ProvenCommitLeaf = circ_comp_in.proven_commits[i];
-        let unshielding_commit: UnshieldingCommit = pub_in.unshielding_commits[i];
-        let new_commit: CommitRecipientData = priv_in.new_commits[i];
-        let commit_hash: Field = pub_in.new_commit_hashes[i];
         let nullfier: Field = pub_in.nullifiers[i];
 
         if (i < priv_in.real_spend_commits) {
@@ -307,6 +304,12 @@ fn main(
                 "fake commitment hash mismatch",
             );
         }
+    }
+
+    for i in 0..MAX_SENDS {
+        let unshielding_commit: UnshieldingCommit = pub_in.unshielding_commits[i];
+        let new_commit: CommitRecipientData = priv_in.new_commits[i];
+        let commit_hash: Field = pub_in.new_commit_hashes[i];
 
         // only non fakes can unshield so only those get the asserts of:
         // unshielding_commit.thing == new_commit.thing

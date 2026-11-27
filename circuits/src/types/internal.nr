@@ -28,8 +28,8 @@ pub struct ProvenCommitLeaf {
     pub circuit_comp: ProvenCircuitCompStorage,
 }
 
-pub struct CircuitCompInputs<let SIZE: u32> {
-    pub proven_commits: [ProvenCommitLeaf; SIZE],
+pub struct CircuitCompInputs<let SPENDS: u32> {
+    pub proven_commits: [ProvenCommitLeaf; SPENDS],
     // of the owner that signed public_hash
     pub owner_keys_hash: Field,
     pub auth_selectors: [Field; MAX_AUTH_SIGS],

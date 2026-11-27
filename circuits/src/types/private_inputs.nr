@@ -4,11 +4,11 @@ use crate::lib::{
 };
 
 // --------------main inputs -------------------------
-pub struct PrivInputs<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32> {
-    pub new_commits: [CommitRecipientData; SIZE],
+pub struct PrivInputs<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_SIZE: u32> {
+    pub new_commits: [CommitRecipientData; SENDS],
     pub real_new_commits: u32,
     // proof
-    pub spend_commits: [CommitSpendProof<DEPTH>; SIZE], // to proof owner owns things
+    pub spend_commits: [CommitSpendProof<DEPTH>; SPENDS], // to proof owner owns things
     pub real_spend_commits: u32, // might want to only consume 1 for example
     //signed_data: PrivateSignedData, // get rid of this. Just sign hash of all new_commits + spend_commits
     // bad actors can't use the signature to steal funds or nullify shit you didn't intend to nullify
@@ -18,7 +18,7 @@ pub struct PrivInputs<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32> {
     pub owner: OwnerInputs,
     pub auths: [AuthInputs<AUTH_HASH_SIZE>; MAX_AUTH_SIGS],
     pub real_auths: u32,
-    pub spend_selectors: [Field; SIZE],
+    pub spend_selectors: [Field; SPENDS],
 }
 // -----------------------------
 

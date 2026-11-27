@@ -8,12 +8,12 @@ use crate::types::internal::{CircuitCompInputs, ProvenCommitLeaf};
 use crate::types::private_inputs::PrivInputs;
 use crate::types::public_inputs::PubInputs;
 
-pub fn join_split<let DEPTH: u32, let SIZE: u32, let AUTH_HASH_SIZE: u32>(
-    pub_in: PubInputs<SIZE>,
-    priv_in: PrivInputs<DEPTH, SIZE, AUTH_HASH_SIZE>,
-    circ_in: CircuitCompInputs<SIZE>,
+pub fn join_split<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_SIZE: u32>(
+    pub_in: PubInputs<SPENDS, SENDS>,
+    priv_in: PrivInputs<DEPTH, SPENDS, SENDS, AUTH_HASH_SIZE>,
+    circ_in: CircuitCompInputs<SPENDS>,
 ) {
-    for i in 0..SIZE {
+    for i in 0..SPENDS {
         // ----------- spend commitment --------------------------
         // join_split wakes up only if spend_selector said so.
         if (
