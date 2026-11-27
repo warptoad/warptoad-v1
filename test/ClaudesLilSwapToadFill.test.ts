@@ -27,12 +27,15 @@ import { JOIN_SPLIT_SELECTOR, SWAP_TOAD_SELECTOR } from "../src/constants.js";
 import {
     hashCircuitComponentAuthSig,
     hashCommitment,
+    hashFakeCommitment,
     hashFakeNullifier,
     hashNullifier,
     hashPublic,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import {
+    fakeNote,
     fakeSpendInput,
     hashNote,
     merkleProofInput,
@@ -143,13 +146,16 @@ describe("ClaudesLilSwapToadFill", async function () {
         // he pays what her payment note asks for, and keeps what her change note leaves of the offered one
         const bobChange = swapToadNote(w, bob, { assetId: dai.id, amount: bobDai.note.amount - fromAlice.payment.amount, authExpiry }, 2010);
         bobUsdc = swapToadNote(w, bob, { assetId: usdc.id, amount: fromAlice.offered.amount - fromAlice.change.amount, authExpiry }, 2020);
-        // alice's new notes and her offered note sit in the slots her order names them in, the rest is bob's
+        // alice's new notes and her offered note sit in the slots her order names them in, the rest is bob's.
+        // The proof has room for 6 new notes, the last 2 stay fake
         const recipientHashes = [
             hashCommitment(fromAlice.change),
             hashCommitment(fromAlice.payment),
             hashNote(bobChange.note),
             hashNote(bobUsdc.note),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(2005) }),
+            hashFakeCommitment({ nonce: nonce(2006) }),
+        ] as SendsFields;
         // both spent notes are swaptoad notes, so both are nullified with their own secret. Alice's through swaptoad,
         // bob's own through join_split
         const nullifiers = [
@@ -157,10 +163,10 @@ describe("ClaudesLilSwapToadFill", async function () {
             hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index, ownerKeysHash: bobDai.owner.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2003) }),
             hashFakeNullifier({ nonce: nonce(2004) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(bobDai.owner.eddsaKey, publicHash);
 
@@ -180,6 +186,8 @@ describe("ClaudesLilSwapToadFill", async function () {
                     sealedRecipientInput(fromAlice.payment),
                     recipientInput(bobChange.note),
                     recipientInput(bobUsdc.note),
+                    recipientInput(fakeNote(nonce(2005))),
+                    recipientInput(fakeNote(nonce(2006))),
                 ],
                 real_new_commits: 4,
                 spend_commits: [
@@ -214,7 +222,7 @@ describe("ClaudesLilSwapToadFill", async function () {
 
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[0]]) > 0n, true, "alice's offered note is spent");
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[1]]) > 0n, true, "bob's DAI note is spent");
-        assert.deepEqual((await w.tree()).leaves.slice(-4), recipientHashes);
+        assert.deepEqual((await w.tree()).leaves.slice(-6), recipientHashes);
         // the order can't be filled twice
         await assert.rejects(w.warptoad.write.transactPrivate([tx]), /NullifierAlreadySpent/);
     });

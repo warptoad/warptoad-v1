@@ -106,17 +106,8 @@ sudo rm -f /usr/local/bin/nargo /usr/local/bin/aztec
 rm -rf ~/.aztec
 ```
 
-## Gas
-
-`pnpm hardhat test test/ClaudeLilMessaging.test.ts --gas-stats`, CIRCUIT_SIZE 4:
-
-| | gas |
-| --- | --- |
-| `WarptoadVerifier.verify` on its own (8.7 KB proof, 30 public inputs) | ~875k, ~150k of that is calldata |
-| `verifyShieldedTx` (1 spend, 1 unshield, 3 tree inserts) | ~1.37M |
-| `shieldErc20` | ~211k |
-| `wrapERC20` first time (deploys the wrapper) | ~756k |
-| deploy `Warptoad` / `WarptoadVerifier` | 5.5M / 3.6M |
+## benchmarks
+see: [BENCHMARKS.md](/BENCHMARKS.md)
 
 
 # deployments

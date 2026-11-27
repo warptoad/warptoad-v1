@@ -9,7 +9,7 @@ import type { network } from "hardhat";
 import { parseEther, type Address, type Hex } from "viem";
 import { deployCreate2, type Create2Artifact, deployCreate2Factory } from "@warptoad/skinny-fat-imt-js/create2";
 import { chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX } from "../src/config.js";
-import { CIRCUIT_SIZE } from "../src/constants.js";
+import { MAX_SENDS, MAX_SPENDS } from "../src/constants.js";
 import type { WarptoadContract, WrapperERC20Contract, WrapperFactoryContract } from "../src/types.js";
 import skinnyIMTArtifact from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/SkinnyIMTPoseidon2WriteStorage" with { type: "json" };
 import IMTSalts from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/create2-salts.json" with { type: "json" };
@@ -57,7 +57,7 @@ export async function deployWarptoad(viem: Viem, infra: Infra) {
     const verifier = await viem.deployContract("WarptoadVerifier");
     const warptoad: WarptoadContract = await viem.deployContract(
         "Warptoad",
-        [verifier.address, BigInt(CIRCUIT_SIZE), chainConfig.address],
+        [verifier.address, BigInt(MAX_SPENDS), BigInt(MAX_SENDS), chainConfig.address],
         { libraries: { SkinnyIMTPoseidon2WriteStorage: infra.skinnyIMT } },
     );
     const factory: WrapperFactoryContract = await viem.deployContract("WrapperFactory", [

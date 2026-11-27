@@ -11,17 +11,17 @@
  *
  * The slots of the fill, see step 2:
  *
- *   spend   | mark's 99 USDC | maria's 0.0005 ETH | tony's 100 DAI | fake         |
+ *   spend   | mark's 99 USDC | maria's 0.0005 ETH | tony's 100 DAI | fake           |
  *             order 0          order 1              join_split
- *   new     | ETH to ronnie  | mark's 99 DAI      | maria's 1 DAI  | tony's 99 USDC |
+ *   new     | ETH to ronnie  | mark's 99 DAI      | maria's 1 DAI  | tony's 99 USDC | fake | fake |
  *             unshield         order 0              order 1
  *
  * An order uses as many slots in a row as it has notes, the first order starts at the first slot and the next one
  * right after it. Unshields have to come first, that is the contract's rule, so the new notes of the orders start
  * after them.
  *
- * Everything fits because nobody gets change: 4 new notes is all a proof has, and tony's 50 DAI of change would be
- * the fifth. So his 150 DAI are two notes and the makers sell their notes whole.
+ * Nobody gets change here: tony's 150 DAI are two notes and the makers sell their notes whole. That is from when a
+ * proof had 4 new notes. It has 6 now, so tony's 50 DAI of change would fit in one of the fake slots.
  *
  * ETH is a mock WETH here, the factory wraps erc20s. Hardhat only, it needs more accounts than the live config has.
  * Needs `pnpm noir` first. The single order version is ClaudesLilSwapToadFill.test.ts
@@ -35,13 +35,16 @@ import { JOIN_SPLIT_SELECTOR, SWAP_TOAD_SELECTOR } from "../src/constants.js";
 import {
     hashCircuitComponentAuthSig,
     hashCommitment,
+    hashFakeCommitment,
     hashFakeNullifier,
     hashNullifier,
     hashPublic,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import { hashMessages } from "../src/messages.js";
 import {
+    fakeNote,
     fakeSpendInput,
     hashNote,
     merkleProofInput,
@@ -189,15 +192,18 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         tonyUsdc = { ownerHash: tony.ownerHash, sharedNonce: nonce(2001), assetId: usdc.id, amount: fromMark.offered.amount };
         const gasMoney: Note = { ownerHash: BigInt(ronnieAddress), sharedNonce: 0n, assetId: weth.id, amount: fromMaria.offered.amount };
 
-        // new slots: the unshield has to be first. Then mark's note, his is the first order, then maria's, then tony's own
+        // new slots: the unshield has to be first. Then mark's note, his is the first order, then maria's, then tony's own.
+        // The last two stay fake
         const recipientHashes = [
             hashNote(gasMoney),
             hashCommitment(fromMark.payment),
             hashCommitment(fromMaria.payment),
             hashNote(tonyUsdc),
-        ] as CircuitSizeFields;
-        // each maker's message goes in the slot of the note it is for, the other two are tony's to fill
-        const messages: Hex[] = ["0x01", fromMark.message, fromMaria.message, "0x04"];
+            hashFakeCommitment({ nonce: nonce(2003) }),
+            hashFakeCommitment({ nonce: nonce(2004) }),
+        ] as SendsFields;
+        // each maker's message goes in the slot of the note it is for, the others are tony's to fill
+        const messages: Hex[] = ["0x01", fromMark.message, fromMaria.message, "0x04", "0x05", "0x06"];
         const messageHashes = hashMessages(messages);
         // spend slots: mark's note, maria's note, then tony's. The makers' notes are nullified with the secret in their
         // storage and the owner keys hash they sit under, tony's with his own
@@ -208,10 +214,10 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
             hashNullifier({ nullifierSecret: mariaStorage.sharedNullifierSecret, sharedNonce: fromMaria.offered.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: mariaProof.index, ownerKeysHash: fromMaria.offeredOwnerKeysHash }),
             hashNullifier({ nullifierSecret: tony.nullifierSecret, sharedNonce: tonyDai.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index, ownerKeysHash: tony.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2002) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // what tony authorizes: every message, unshield, nullifier and new note of this tx, and until when. Ronnie
         // can't change any of it, the contract computes the same hash, see `hashPublic`
-        const unshielding = [unshieldInput(ronnieAddress, weth.asset, gasMoney.amount), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [unshieldInput(ronnieAddress, weth.asset, gasMoney.amount), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(tony.eddsaKey, publicHash);
 
@@ -231,6 +237,8 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
                     sealedRecipientInput(fromMark.payment),
                     sealedRecipientInput(fromMaria.payment),
                     recipientInput(tonyUsdc),
+                    recipientInput(fakeNote(nonce(2003))),
+                    recipientInput(fakeNote(nonce(2004))),
                 ],
                 real_new_commits: 4,
                 spend_commits: [
@@ -263,8 +271,8 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[0]]) > 0n, true, "mark's USDC note is spent");
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[1]]) > 0n, true, "maria's ETH note is spent");
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[2]]) > 0n, true, "tony's DAI note is spent");
-        // the unshield stays out of the tree, the three notes go in
-        assert.deepEqual((await w.tree()).leaves.slice(-3), recipientHashes.slice(1));
+        // the unshield stays out of the tree, the three notes and the two fakes go in
+        assert.deepEqual((await w.tree()).leaves.slice(-5), recipientHashes.slice(1));
         // neither order can be filled twice
         await assert.rejects(w.warptoad.write.transactPrivate([tx], { account: ronnieWallet.account }), /NullifierAlreadySpent/);
 

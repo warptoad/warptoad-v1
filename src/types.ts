@@ -1,6 +1,6 @@
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 import type { WARPTOAD_CONTRACT_NAME } from "./config.js";
-import type { CircuitCompAuthSigInputs, CircuitCompStorage, CircuitSizeFields, PubKey } from "./hashing.js";
+import type { CircuitCompAuthSigInputs, CircuitCompStorage, PubKey, SendsFields, SpendsFields } from "./hashing.js";
 
 export type WarptoadContract = ContractReturnType<typeof WARPTOAD_CONTRACT_NAME>;
 export type WrapperFactoryContract = ContractReturnType<"WrapperFactory">;
@@ -117,10 +117,11 @@ export type PubInputs = {
     time_stamps: TimeStampsInput;
     public_hash: bigint;
     /** one per message, the contract recomputes them. See `hashMessages` in messages.ts */
-    message_hashes: CircuitSizeFields;
+    message_hashes: SendsFields;
+    /** MAX_SENDS long, like `new_commit_hashes` */
     unshielding_commits: UnshieldingCommitmentInput[];
-    nullifiers: CircuitSizeFields;
-    new_commit_hashes: CircuitSizeFields;
+    nullifiers: SpendsFields;
+    new_commit_hashes: SendsFields;
 };
 
 export type OwnerInputs = { pub_key: PubKey; nullifier_secret: bigint; signature: SignatureInput };
@@ -128,9 +129,11 @@ export type OwnerInputs = { pub_key: PubKey; nullifier_secret: bigint; signature
 export type AuthInputs = { pub_key: PubKey; signature: SignatureInput; inputs: CircuitCompAuthSigInputs };
 
 export type PrivInputs = {
+    /** MAX_SENDS long */
     new_commits: CommitmentRecipientDataInput[];
     /** u32 in the circuit, so a number */
     real_new_commits: number;
+    /** MAX_SPENDS long */
     spend_commits: CommitmentSpendProofInput[];
     /** u32 in the circuit, so a number */
     real_spend_commits: number;
@@ -140,7 +143,7 @@ export type PrivInputs = {
     /** u32 in the circuit, so a number */
     real_auths: number;
     /** which circuit component checks spend slot i: JOIN_SPLIT_SELECTOR or SWAP_TOAD_SELECTOR, fake slots included */
-    spend_selectors: CircuitSizeFields;
+    spend_selectors: SpendsFields;
 };
 
 /** the two arguments of `main` */

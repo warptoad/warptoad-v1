@@ -9,8 +9,8 @@ import { artifacts, network } from "hardhat";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 import { getAddress, parseEventLogs, type Address, type Hex } from "viem";
 import { chainName, chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX } from "../src/config.js";
-import { CIRCUIT_SIZE } from "../src/constants.js";
-import { hashAssetId, hashCommitment, hashPublic, keccak31Byte, type CircuitSizeFields } from "../src/hashing.js";
+import { MAX_SENDS, MAX_SPENDS } from "../src/constants.js";
+import { hashAssetId, hashCommitment, hashPublic, keccak31Byte, type SendsFields, type SpendsFields } from "../src/hashing.js";
 import {
     assetOf,
     computeWrapperAddress,
@@ -88,7 +88,7 @@ describe("Warptoad contracts", async function () {
             const [chainIds, infos] = chainConfigArgs();
             const production = await viem.deployContract("ChainConfig", [chainIds, infos]);
             await assert.rejects(
-                viem.deployContract("Warptoad", [d.verifier.address, BigInt(CIRCUIT_SIZE), production.address], {
+                viem.deployContract("Warptoad", [d.verifier.address, BigInt(MAX_SPENDS), BigInt(MAX_SENDS), production.address], {
                     libraries: { SkinnyIMTPoseidon2WriteStorage: infra.skinnyIMT },
                 }),
                 /UnknownChain/,
@@ -427,9 +427,9 @@ describe("Warptoad contracts", async function () {
         let root: bigint;
         let now: bigint;
 
-        const zeros = () => new Array<bigint>(CIRCUIT_SIZE).fill(0n);
-        const noUnshield = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ recipient: 0n, amount: 0n, packedGigaRanges0: 0n, packedGigaRanges1: 0n, assetId: 0n, wrapperId: 0n }));
-        const noTargets = () => new Array(CIRCUIT_SIZE).fill(null).map(() => ({ wrapperFactory: ZERO_ADDRESS as Address, wrapperArgs: "0x" as Hex }));
+        const zeros = (size: number) => new Array<bigint>(size).fill(0n);
+        const noUnshield = () => new Array(MAX_SENDS).fill(null).map(() => ({ recipient: 0n, amount: 0n, packedGigaRanges0: 0n, packedGigaRanges1: 0n, assetId: 0n, wrapperId: 0n }));
+        const noTargets = () => new Array(MAX_SENDS).fill(null).map(() => ({ wrapperFactory: ZERO_ADDRESS as Address, wrapperArgs: "0x" as Hex }));
 
         /** everything valid except the proof, so each test breaks one thing */
         const validTx = () => ({
@@ -439,8 +439,8 @@ describe("Warptoad contracts", async function () {
             unshieldTargets: noTargets(),
             // nullifiers get stored before anything else is checked, so they have to be distinct
             nullifiers: [1n, 2n, 3n, 4n],
-            recipientCommitmentsHashes: zeros(),
-            messages: new Array<Hex>(CIRCUIT_SIZE).fill("0x"),
+            recipientCommitmentsHashes: zeros(MAX_SENDS),
+            messages: new Array<Hex>(MAX_SENDS).fill("0x"),
             proof: "0x" as Hex,
         });
 
@@ -455,11 +455,11 @@ describe("Warptoad contracts", async function () {
         it("lays out the public inputs in the circuit's order", async () => {
             const unshielding = noUnshield();
             unshielding[1] = { recipient: 0x11n, amount: 0x12n, packedGigaRanges0: 0x13n, packedGigaRanges1: 0x14n, assetId: 0x15n, wrapperId: 0x16n };
-            const nullifiers = zeros();
+            const nullifiers = zeros(MAX_SPENDS);
             nullifiers[2] = 0x22n;
-            const recipients = zeros();
-            recipients[3] = 0x33n;
-            const messages: Hex[] = ["0x", "0xaa", "0xbbbb", "0xcccccc"];
+            const recipients = zeros(MAX_SENDS);
+            recipients[5] = 0x33n;
+            const messages: Hex[] = ["0x", "0xaa", "0xbbbb", "0xcccccc", "0xdd", "0xee"];
 
             const inputs = await d.warptoad.read.formatPublicInputs([
                 { localRoot: 1n, localEdgeIndex: 2n, gigaRoot: 3n, gigaEdgeIndex: 4n },
@@ -473,32 +473,38 @@ describe("Warptoad contracts", async function () {
             const asBigInt = inputs.map((x) => BigInt(x));
 
             // 8 head fields, then one hash per message, 6 fields per unshielding slot, nullifiers, recipient commitments.
+            // Messages, unshielding slots and recipient commitments are MAX_SENDS long, nullifiers MAX_SPENDS.
             // an unshielding slot carries the assetId and its preimage, so the contract never hashes it. In the head
             // only current_giga_index is left of the giga indexes and the contract fills it in.
             // public_hash is the last head field and the contract computes it too: a hash over everything after it,
             // which is what the spender signs
             const head = 8;
-            const messageHashes = messages.map((m) => keccak31Byte(m)) as CircuitSizeFields;
+            const messageHashes = messages.map((m) => keccak31Byte(m)) as SendsFields;
             const publicHash = hashPublic({
                 proofExpireTimeStamp: 7n,
                 messageHashes,
                 unshieldingCommitments: unshielding.map((u) => ({ recipient: u.recipient, amount: u.amount, packed_giga_ranges_0: u.packedGigaRanges0, packed_giga_ranges_1: u.packedGigaRanges1, asset_id: u.assetId, wrapper_id: u.wrapperId })),
-                nullifiers: nullifiers as CircuitSizeFields,
-                recipientCommitmentHashes: recipients as CircuitSizeFields,
+                nullifiers: nullifiers as SpendsFields,
+                recipientCommitmentHashes: recipients as SendsFields,
             });
-            assert.equal(asBigInt.length, head + CIRCUIT_SIZE * 9);
+            assert.equal(asBigInt.length, head + MAX_SENDS * 8 + MAX_SPENDS);
             assert.deepEqual(asBigInt.slice(0, head), [1n, 2n, 3n, 4n, d.gigaIndex, 7n, 8n, publicHash]);
-            assert.deepEqual(asBigInt.slice(head, head + CIRCUIT_SIZE), messageHashes);
-            const unshieldingOffset = head + CIRCUIT_SIZE;
+            assert.deepEqual(asBigInt.slice(head, head + MAX_SENDS), messageHashes);
+            const unshieldingOffset = head + MAX_SENDS;
             assert.deepEqual(asBigInt.slice(unshieldingOffset + 6, unshieldingOffset + 12), [0x11n, 0x12n, 0x13n, 0x14n, 0x15n, 0x16n]);
-            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 6 + 2], 0x22n);
-            assert.equal(asBigInt[unshieldingOffset + CIRCUIT_SIZE * 7 + 3], 0x33n);
+            const nullifiersOffset = unshieldingOffset + MAX_SENDS * 6;
+            assert.equal(asBigInt[nullifiersOffset + 2], 0x22n);
+            assert.equal(asBigInt[nullifiersOffset + MAX_SPENDS + 5], 0x33n);
         });
 
-        it("rejects arrays that are not CIRCUIT_SIZE long", async () => {
+        it("rejects nullifiers that are not MAX_SPENDS long, and other arrays that are not MAX_SENDS long", async () => {
             const tx = validTx();
             tx.nullifiers = [0n];
             await assert.rejects(d.warptoad.write.transactPrivate([tx]), /WrongCircuitSize/);
+            // the nullifiers' length is the wrong one for the messages
+            const tx2 = validTx();
+            tx2.messages = new Array<Hex>(MAX_SPENDS).fill("0x");
+            await assert.rejects(d.warptoad.write.transactPrivate([tx2]), /WrongCircuitSize/);
         });
 
         it("rejects a root the tree never had", async () => {

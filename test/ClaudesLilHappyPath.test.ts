@@ -27,7 +27,8 @@ import {
     hashOwnerKeys,
     hashPreCommitment,
     hashPublic,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import {
     fakeNote,
@@ -57,7 +58,7 @@ import { deployInfra, deployWarptoad, wrap, ZERO_ADDRESS, type Deployment } from
 
 // no encrypted blobs here, but the contract always hashes every message into message_hashes,
 // and those go into public_hash, which the spender signs. See ClaudeLilMessaging.test.ts
-const NO_MESSAGES: Hex[] = ["0x", "0x", "0x", "0x"];
+const NO_MESSAGES: Hex[] = ["0x", "0x", "0x", "0x", "0x", "0x"];
 const MESSAGE_HASHES = hashMessages(NO_MESSAGES);
 const noTarget = { wrapperFactory: ZERO_ADDRESS, wrapperArgs: "0x" as Hex };
 // the esm build of eddsa-poseidon trips over blakejs' cjs exports under node, the cjs build is fine
@@ -164,23 +165,25 @@ describe("ClaudesLilHappyPath", async function () {
 
         bobNote = { ownerHash: bob.ownerHash, sharedNonce: 2001n, assetId, amount: 300n };
         aliceChange = { ownerHash: alice.ownerHash, sharedNonce: 2002n, assetId, amount: 100n };
-        const recipients = [bobNote, aliceChange, fakeNote(2003n), fakeNote(2004n)];
+        const recipients = [bobNote, aliceChange, fakeNote(2003n), fakeNote(2004n), fakeNote(2008n), fakeNote(2009n)];
 
         const recipientHashes = [
             hashNote(bobNote),
             hashNote(aliceChange),
             hashFakeCommitment({ nonce: 2003n }),
             hashFakeCommitment({ nonce: 2004n }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: 2008n }),
+            hashFakeCommitment({ nonce: 2009n }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: 2005n }),
             hashFakeNullifier({ nonce: 2006n }),
             hashFakeNullifier({ nonce: 2007n }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const ts = await timeStamps();
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(alice.eddsaKey, publicHash);
@@ -224,7 +227,7 @@ describe("ClaudesLilHappyPath", async function () {
             unshieldingCommitments: unshielding.map(function (u) {
                 return unshieldingCommitmentArg(u);
             }),
-            unshieldTargets: [noTarget, noTarget, noTarget, noTarget],
+            unshieldTargets: [noTarget, noTarget, noTarget, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],
             recipientCommitmentsHashes: [...recipientHashes],
             messages: NO_MESSAGES,
@@ -255,23 +258,25 @@ describe("ClaudesLilHappyPath", async function () {
         // an unshield is a recipient note whose owner hash is bob's eth address, in slot 0
         const bobAddress = bobWallet.account.address;
         const unshieldNote: Note = { ownerHash: BigInt(bobAddress), sharedNonce: 0n, assetId, amount: 300n };
-        const recipients = [unshieldNote, fakeNote(3001n), fakeNote(3002n), fakeNote(3003n)];
+        const recipients = [unshieldNote, fakeNote(3001n), fakeNote(3002n), fakeNote(3003n), fakeNote(3007n), fakeNote(3008n)];
 
         const recipientHashes = [
             hashNote(unshieldNote),
             hashFakeCommitment({ nonce: 3001n }),
             hashFakeCommitment({ nonce: 3002n }),
             hashFakeCommitment({ nonce: 3003n }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: 3007n }),
+            hashFakeCommitment({ nonce: 3008n }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: bob.ownerKeysHash }),
             hashFakeNullifier({ nonce: 3004n }),
             hashFakeNullifier({ nonce: 3005n }),
             hashFakeNullifier({ nonce: 3006n }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [unshieldInput(bobAddress, asset, 300n), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [unshieldInput(bobAddress, asset, 300n), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const ts = await timeStamps();
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(bob.eddsaKey, publicHash);
@@ -316,7 +321,7 @@ describe("ClaudesLilHappyPath", async function () {
                 return unshieldingCommitmentArg(u);
             }),
             // the wrapper exists on this chain, so the short args are enough. See ClaudeLilMessaging for the long ones
-            unshieldTargets: [{ wrapperFactory: d.factory.address, wrapperArgs }, noTarget, noTarget, noTarget],
+            unshieldTargets: [{ wrapperFactory: d.factory.address, wrapperArgs }, noTarget, noTarget, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],
             recipientCommitmentsHashes: [...recipientHashes],
             messages: NO_MESSAGES,
@@ -325,9 +330,9 @@ describe("ClaudesLilHappyPath", async function () {
         await d.warptoad.write.transactPrivate([tx]);
 
         assert.equal(await wrapper.read.balanceOf([bobAddress]), 300n, "bob got his wrapped USDC");
-        // the unshield note stayed out of the tree, the 3 fakes went in
+        // the unshield note stayed out of the tree, the 5 fakes went in
         const after = await tree();
-        assert.equal(after.size, 5 + 3);
+        assert.equal(after.size, 7 + 5);
         assert.equal(after.indexOf(hashNote(unshieldNote)), -1);
 
         // and bob can't do it twice

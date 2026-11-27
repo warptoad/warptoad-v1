@@ -37,7 +37,8 @@ import {
     hashOwnerKeys,
     hashPreCommitment,
     hashPublic,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import {
     fakeNote,
@@ -215,19 +216,21 @@ describe("ClaudeLilMessaging", async function () {
 
         bobNote = { ownerHash: bob.ownerHash, sharedNonce: nonce(2001), assetId, amount: 300n };
         aliceChange = { ownerHash: alice.ownerHash, sharedNonce: nonce(2002), assetId, amount: 100n };
-        const recipients = [bobNote, aliceChange, fakeNote(nonce(2003)), fakeNote(nonce(2004))];
+        const recipients = [bobNote, aliceChange, fakeNote(nonce(2003)), fakeNote(nonce(2004)), fakeNote(nonce(2008)), fakeNote(nonce(2009))];
         const recipientHashes = [
             hashNote(bobNote),
             hashNote(aliceChange),
             hashFakeCommitment({ nonce: nonce(2003) }),
             hashFakeCommitment({ nonce: nonce(2004) }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(2008) }),
+            hashFakeCommitment({ nonce: nonce(2009) }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: aliceDeposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
             hashFakeNullifier({ nonce: nonce(2007) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
 
         // one message per slot, the fakes get one nobody can open
         const messages: Hex[] = [
@@ -235,12 +238,14 @@ describe("ClaudeLilMessaging", async function () {
             await encryptNote(aliceChange, alice.view.publicKey),
             await fakeMessage(nonce(2003)),
             await fakeMessage(nonce(2004)),
+            await fakeMessage(nonce(2008)),
+            await fakeMessage(nonce(2009)),
         ];
         const messageHashes = hashMessages(messages);
 
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const now = (await publicClient.getBlock()).timestamp;
         const ts = { proof_expire_time_stamp: now + 3600n, historic_time_stamp: now - 3600n };
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
@@ -282,8 +287,8 @@ describe("ClaudeLilMessaging", async function () {
         const tx = {
             roots: { localRoot: localTree.root, localEdgeIndex: edgeIndex, gigaRoot: 0n, gigaEdgeIndex: 0n },
             timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
-            unshieldingCommitments: [noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment],
-            unshieldTargets: [noTarget, noTarget, noTarget, noTarget],
+            unshieldingCommitments: [noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment, noUnshieldCommitment],
+            unshieldTargets: [noTarget, noTarget, noTarget, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],
             recipientCommitmentsHashes: [...recipientHashes],
             messages,
@@ -297,7 +302,7 @@ describe("ClaudeLilMessaging", async function () {
         assert.deepEqual((await tree()).leaves.slice(-1), [hashNote(aliceDeposit)], "nothing got inserted");
 
         await send(warptoad.write.transactPrivate([tx]));
-        assert.deepEqual((await tree()).leaves.slice(-5), [hashNote(aliceDeposit), ...recipientHashes]);
+        assert.deepEqual((await tree()).leaves.slice(-7), [hashNote(aliceDeposit), ...recipientHashes]);
     });
 
     it("3. bob and alice find their notes by scanning the Message events, bob resolves the asset", async () => {
@@ -331,19 +336,21 @@ describe("ClaudeLilMessaging", async function () {
         // an unshield is a recipient note whose owner hash is bob's eth address, unshields have to come first
         const bobAddress = bobWallet.account.address;
         const unshieldNote: Note = { ownerHash: BigInt(bobAddress), sharedNonce: 0n, assetId, amount: 300n };
-        const recipients = [unshieldNote, fakeNote(nonce(3001)), fakeNote(nonce(3002)), fakeNote(nonce(3003))];
+        const recipients = [unshieldNote, fakeNote(nonce(3001)), fakeNote(nonce(3002)), fakeNote(nonce(3003)), fakeNote(nonce(3008)), fakeNote(nonce(3009))];
         const recipientHashes = [
             hashNote(unshieldNote),
             hashFakeCommitment({ nonce: nonce(3001) }),
             hashFakeCommitment({ nonce: nonce(3002) }),
             hashFakeCommitment({ nonce: nonce(3003) }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(3008) }),
+            hashFakeCommitment({ nonce: nonce(3009) }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: bob.nullifierSecret, sharedNonce: bobNote.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: bob.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(3004) }),
             hashFakeNullifier({ nonce: nonce(3005) }),
             hashFakeNullifier({ nonce: nonce(3006) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
 
         // nothing to tell anyone here, but every slot still gets a message so an unshield looks like any other tx
         const messages: Hex[] = [
@@ -351,12 +358,14 @@ describe("ClaudeLilMessaging", async function () {
             await fakeMessage(nonce(3001)),
             await fakeMessage(nonce(3002)),
             await fakeMessage(nonce(3003)),
+            await fakeMessage(nonce(3008)),
+            await fakeMessage(nonce(3009)),
         ];
         const messageHashes = hashMessages(messages);
 
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [unshieldInput(bobAddress, bobAsset, 300n), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [unshieldInput(bobAddress, bobAsset, 300n), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const now = (await publicClient.getBlock()).timestamp;
         const ts = { proof_expire_time_stamp: now + 3600n, historic_time_stamp: now - 3600n };
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
@@ -403,10 +412,12 @@ describe("ClaudeLilMessaging", async function () {
                 noUnshieldCommitment,
                 noUnshieldCommitment,
                 noUnshieldCommitment,
+                noUnshieldCommitment,
+                noUnshieldCommitment,
             ],
             // the long form: what a wallet sends when it can't know whether the wrapper exists on the target chain yet.
             // Here it does, so the factory only reads the first two fields
-            unshieldTargets: [{ wrapperFactory, wrapperArgs: encodeWrapperDeployArgs(bobWrapper, deployInfo) }, noTarget, noTarget, noTarget],
+            unshieldTargets: [{ wrapperFactory, wrapperArgs: encodeWrapperDeployArgs(bobWrapper, deployInfo) }, noTarget, noTarget, noTarget, noTarget, noTarget],
             nullifiers: [...nullifiers],
             recipientCommitmentsHashes: [...recipientHashes],
             messages,
@@ -416,9 +427,9 @@ describe("ClaudeLilMessaging", async function () {
         const wrappedBefore = await wrapper.read.balanceOf([bobAddress]);
         await send(warptoad.write.transactPrivate([tx]));
         assert.equal(await wrapper.read.balanceOf([bobAddress]), wrappedBefore + 300n, "bob got his wrapped USDC");
-        // the unshield note stayed out of the tree, the 3 fakes went in
+        // the unshield note stayed out of the tree, the 5 fakes went in
         const after = await tree();
-        assert.deepEqual(after.leaves.slice(-3), recipientHashes.slice(1));
+        assert.deepEqual(after.leaves.slice(-5), recipientHashes.slice(1));
         assert.equal(after.indexOf(hashNote(unshieldNote)), -1);
 
         // and out of warptoad entirely

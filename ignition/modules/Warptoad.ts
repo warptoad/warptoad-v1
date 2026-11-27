@@ -1,6 +1,6 @@
 import { buildModule } from "@nomicfoundation/hardhat-ignition/modules";
 import { NAME_PREFIX, SYMBOL_PREFIX, chainConfigArgs } from "../../src/config.js";
-import { CIRCUIT_SIZE } from "../../src/constants.js";
+import { MAX_SENDS, MAX_SPENDS } from "../../src/constants.js";
 import skinnyIMTArtifact from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/SkinnyIMTPoseidon2WriteStorage" with { type: "json" };
 import IMTSalts from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/create2-salts.json" with { type: "json" };
 
@@ -40,7 +40,7 @@ export default buildModule("Warptoad", (m) => {
 
     const warptoad = m.contract(
         "Warptoad",
-        [verifier, BigInt(CIRCUIT_SIZE), chainConfig],
+        [verifier, BigInt(MAX_SPENDS), BigInt(MAX_SENDS), chainConfig],
         { libraries: { SkinnyIMTPoseidon2WriteStorage: skinnyIMT } },
     );
 

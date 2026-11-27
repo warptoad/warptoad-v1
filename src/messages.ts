@@ -28,7 +28,7 @@ import {
     type PublicClient,
 } from "viem";
 import { CIRCUIT_COMP_STORAGE_EMPTY, JOIN_SPLIT_SELECTOR } from "./constants.js";
-import { keccak31Byte, type CircuitSizeFields } from "./hashing.js";
+import { keccak31Byte, type SendsFields } from "./hashing.js";
 import { fakeNote, hashNote } from "./proving.js";
 import type { Note, WarptoadContract } from "./types.js";
 
@@ -134,10 +134,10 @@ export async function fakeMessage(nonce: bigint): Promise<Hex> {
  * them. They are public inputs, so every message is bound to the proof, and they go into `hashPublic`, which the
  * spender signs. A swaptoad maker signs the hash of the message each of their new notes is announced in
  */
-export function hashMessages(messages: Hex[]): CircuitSizeFields {
+export function hashMessages(messages: Hex[]): SendsFields {
     return messages.map(function (message) {
         return keccak31Byte(message);
-    }) as CircuitSizeFields;
+    }) as SendsFields;
 }
 
 /**

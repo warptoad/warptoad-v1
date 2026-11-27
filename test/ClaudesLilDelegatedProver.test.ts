@@ -20,7 +20,7 @@ import { after, before, describe, it } from "node:test";
 import type { CompiledCircuit } from "@noir-lang/noir_js";
 import type { Address, Hex } from "viem";
 import type { Note } from "../src/types.js";
-import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type CircuitSizeFields } from "../src/hashing.js";
+import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type SendsFields, type SpendsFields } from "../src/hashing.js";
 import { hashMessages } from "../src/messages.js";
 import {
     fakeNote,
@@ -68,25 +68,27 @@ describe("ClaudesLilDelegatedProver", async function () {
 
         // the unshield alice wants: all 400 to her own address. An unshield is a recipient note whose owner hash is the address
         const unshieldNote: Note = { ownerHash: BigInt(aliceAddress), sharedNonce: 0n, assetId: deposit.assetId, amount: deposit.amount };
-        const recipients = [unshieldNote, fakeNote(nonce(2001)), fakeNote(nonce(2002)), fakeNote(nonce(2003))];
+        const recipients = [unshieldNote, fakeNote(nonce(2001)), fakeNote(nonce(2002)), fakeNote(nonce(2003)), fakeNote(nonce(2007)), fakeNote(nonce(2008))];
         const recipientHashes = [
             hashNote(unshieldNote),
             hashFakeCommitment({ nonce: nonce(2001) }),
             hashFakeCommitment({ nonce: nonce(2002) }),
             hashFakeCommitment({ nonce: nonce(2003) }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(2007) }),
+            hashFakeCommitment({ nonce: nonce(2008) }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: deposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: depositProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2004) }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // any bytes work, the contract only hashes them
-        const messages: Hex[] = ["0x01", "0x02", "0x03", "0x04"];
+        const messages: Hex[] = ["0x01", "0x02", "0x03", "0x04", "0x05", "0x06"];
 
         /** the parts of the tx a prover could try to change, and the `public_hash` the contract computes for them */
         function publicSide(unshieldTo: Address, messagesSent: Hex[]) {
-            const unshielding = [unshieldInput(unshieldTo, usdc.asset, deposit.amount), noUnshield(), noUnshield(), noUnshield()];
+            const unshielding = [unshieldInput(unshieldTo, usdc.asset, deposit.amount), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
             const messageHashes = hashMessages(messagesSent);
             const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
             return { unshieldTo, messagesSent, unshielding, messageHashes, publicHash };

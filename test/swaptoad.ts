@@ -21,7 +21,7 @@ import type { CompiledCircuit } from "@noir-lang/noir_js";
 import { parseUnits, type Address, type Hex } from "viem";
 import type { derivePublicKey as DerivePublicKey, signMessage as SignMessage } from "@zk-kit/eddsa-poseidon";
 import type { Asset, Note, TimeStampsInput, WarptoadContract, WrapperERC20Contract, WrapperFactoryContract } from "../src/types.js";
-import { CIRCUIT_COMP_STORAGE_SIZE, SWAP_TOAD_ORDER_SIZE, SWAP_TOAD_SELECTOR } from "../src/constants.js";
+import { CIRCUIT_COMP_STORAGE_SIZE, MAX_SENDS, SWAP_TOAD_SELECTOR, SWAPTOAD_MAX_SENDS, SWAPTOAD_MAX_SPENDS } from "../src/constants.js";
 import {
     hashAssetId,
     hashFakeCommitment,
@@ -32,8 +32,9 @@ import {
     hashPublic,
     type CircuitCompAuthSigInputs,
     type CircuitCompStorage,
-    type CircuitSizeFields,
     type PubKey,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import {
     authSigInputs,
@@ -66,7 +67,7 @@ export const DAI = (amount: string) => parseUnits(amount, 18);
 // no encrypted blobs in these tests, but the contract always hashes every message into message_hashes. A maker's
 // order names the ones for its new notes, and all of them go into public_hash, which the spender signs.
 // See ClaudeLilMessaging.test.ts
-export const NO_MESSAGES: Hex[] = ["0x", "0x", "0x", "0x"];
+export const NO_MESSAGES: Hex[] = ["0x", "0x", "0x", "0x", "0x", "0x"];
 export const MESSAGE_HASHES = hashMessages(NO_MESSAGES);
 const noTarget = { wrapperFactory: ZERO_ADDRESS, wrapperArgs: "0x" as Hex };
 const noUnshieldCommitment = unshieldingCommitmentArg(noUnshield());
@@ -266,10 +267,11 @@ export function swapToadStorageOf(note: Note): { orderPubKey: PubKey; authExpiry
 }
 
 /**
- * what a maker signs, see `SWAPTOAD_ORDER_OFFSETS` in circuits/src/circuit_components/swaptoad.nr: the swaptoad selector, the hashes of the
- * notes they want made, of their notes that pay for them, a message hash per new note, and when the order expires.
- * Entry i of each list is the i-th slot of this order in the fill: the first order a proof fills starts at slot 0, a
- * second one right after the first. A shorter list is padded with 0 at the end, a 0 before a hash is not allowed
+ * what a maker signs, see `SWAPTOAD_ORDER_OFFSETS` in circuits/src/circuit_components/swaptoad.nr: the swaptoad selector, the hashes of
+ * their notes that pay, of the notes they want made, a message hash per new note, and when the order expires.
+ * The notes of an order sit in the slots in the order it names them: the first order a proof fills starts at slot 0, a
+ * second one right after the first. Message hash i goes with new note i. A shorter list is padded with 0, and a 0
+ * entry takes no slot
  */
 export function swapToadOrder({ newCommitHashes, spendCommitHashes, messageHashes, expiry }: {
     newCommitHashes: bigint[];
@@ -277,11 +279,17 @@ export function swapToadOrder({ newCommitHashes, spendCommitHashes, messageHashe
     messageHashes: bigint[];
     expiry: bigint;
 }): CircuitCompAuthSigInputs {
-    function pad(hashes: bigint[]) {
-        if (hashes.length > SWAP_TOAD_ORDER_SIZE) throw new Error(`${hashes.length} hashes, an order takes ${SWAP_TOAD_ORDER_SIZE}`);
-        return [...hashes, ...zeros(SWAP_TOAD_ORDER_SIZE - hashes.length)];
+    function pad(hashes: bigint[], size: number) {
+        if (hashes.length > size) throw new Error(`${hashes.length} hashes, an order takes ${size}`);
+        return [...hashes, ...zeros(size - hashes.length)];
     }
-    return authSigInputs([SWAP_TOAD_SELECTOR, ...pad(newCommitHashes), ...pad(spendCommitHashes), ...pad(messageHashes), expiry]);
+    return authSigInputs([
+        SWAP_TOAD_SELECTOR,
+        ...pad(spendCommitHashes, SWAPTOAD_MAX_SPENDS),
+        ...pad(newCommitHashes, SWAPTOAD_MAX_SENDS),
+        ...pad(messageHashes, SWAPTOAD_MAX_SENDS),
+        expiry,
+    ]);
 }
 
 /** `Warptoad.shield` from `wallet`'s wrapper balance. shield takes any pre_commitment_hash */
@@ -296,8 +304,8 @@ export function privateTx(
         root: bigint;
         edgeIndex: bigint;
         ts: TimeStampsInput;
-        nullifiers: CircuitSizeFields;
-        recipientHashes: CircuitSizeFields;
+        nullifiers: SpendsFields;
+        recipientHashes: SendsFields;
         proof: Hex;
         unshield?: { recipient: Address; note: Note; side: TokenSide };
     },
@@ -307,11 +315,12 @@ export function privateTx(
         timeStamps: { proofExpireTimeStamp: ts.proof_expire_time_stamp, historicTimeStamp: ts.historic_time_stamp },
         unshieldingCommitments: [
             unshield ? unshieldingCommitmentArg(unshieldInput(unshield.recipient, unshield.side.asset, unshield.note.amount)) : noUnshieldCommitment,
-            noUnshieldCommitment,
-            noUnshieldCommitment,
-            noUnshieldCommitment,
+            ...Array.from({ length: MAX_SENDS - 1 }, () => noUnshieldCommitment),
         ],
-        unshieldTargets: [unshield ? { wrapperFactory: w.factory.address, wrapperArgs: unshield.side.args } : noTarget, noTarget, noTarget, noTarget],
+        unshieldTargets: [
+            unshield ? { wrapperFactory: w.factory.address, wrapperArgs: unshield.side.args } : noTarget,
+            ...Array.from({ length: MAX_SENDS - 1 }, () => noTarget),
+        ],
         nullifiers: [...nullifiers],
         recipientCommitmentsHashes: [...recipientHashes],
         messages: NO_MESSAGES,
@@ -331,22 +340,24 @@ export async function unshieldAndUnwrap(w: SwapToadWorld, side: TokenSide, note:
 
     // an unshield is a recipient note whose owner hash is the eth address, unshields have to come first
     const unshieldNote: Note = { ownerHash: BigInt(recipient), sharedNonce: 0n, assetId: note.assetId, amount: note.amount };
-    const recipients = [unshieldNote, fakeNote(w.nonce(n + 1)), fakeNote(w.nonce(n + 2)), fakeNote(w.nonce(n + 3))];
+    const recipients = [unshieldNote, fakeNote(w.nonce(n + 1)), fakeNote(w.nonce(n + 2)), fakeNote(w.nonce(n + 3)), fakeNote(w.nonce(n + 7)), fakeNote(w.nonce(n + 8))];
     const recipientHashes = [
         hashNote(unshieldNote),
         hashFakeCommitment({ nonce: w.nonce(n + 1) }),
         hashFakeCommitment({ nonce: w.nonce(n + 2) }),
         hashFakeCommitment({ nonce: w.nonce(n + 3) }),
-    ] as CircuitSizeFields;
+        hashFakeCommitment({ nonce: w.nonce(n + 7) }),
+        hashFakeCommitment({ nonce: w.nonce(n + 8) }),
+    ] as SendsFields;
     const nullifiers = [
         hashNullifier({ nullifierSecret: nullifierSecretOf(note, owner), sharedNonce: note.sharedNonce, gigaLeafIndex: w.gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: owner.ownerKeysHash }),
         hashFakeNullifier({ nonce: w.nonce(n + 4) }),
         hashFakeNullifier({ nonce: w.nonce(n + 5) }),
         hashFakeNullifier({ nonce: w.nonce(n + 6) }),
-    ] as CircuitSizeFields;
+    ] as SpendsFields;
     // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
     // computes the same hash, see `hashPublic`
-    const unshielding = [unshieldInput(recipient, side.asset, note.amount), noUnshield(), noUnshield(), noUnshield()];
+    const unshielding = [unshieldInput(recipient, side.asset, note.amount), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
     const ts = await w.timeStamps();
     const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
     const sig = signMessage(owner.eddsaKey, publicHash);

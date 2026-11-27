@@ -2,7 +2,7 @@
  * Every message of a shielded tx is bound to its proof, all on one chain:
  *
  *   1. alice wraps 400 USDC and shields it
- *   2. alice proves a transfer to herself with four messages. A relayer that swaps any one of them, a fake slot's
+ *   2. alice proves a transfer to herself with six messages. A relayer that swaps any one of them, a fake slot's
  *      included, gets a verifier revert, and one that drops a message never reaches the verifier. Then the tx as
  *      alice made it goes through
  *
@@ -18,8 +18,8 @@ import { after, before, describe, it } from "node:test";
 import type { CompiledCircuit } from "@noir-lang/noir_js";
 import type { Hex } from "viem";
 import type { Note } from "../src/types.js";
-import { CIRCUIT_SIZE } from "../src/constants.js";
-import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type CircuitSizeFields } from "../src/hashing.js";
+import { MAX_SENDS } from "../src/constants.js";
+import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type SendsFields, type SpendsFields } from "../src/hashing.js";
 import { hashMessages } from "../src/messages.js";
 import {
     fakeNote,
@@ -57,31 +57,33 @@ describe("ClaudesLilMessageBinding", async function () {
         assert.deepEqual((await w.tree()).leaves.slice(-1), [hashNote(deposit)]);
     });
 
-    it("2. a relayer can't swap or drop any of the four messages", async () => {
+    it("2. a relayer can't swap or drop any of the six messages", async () => {
         const localTree = await w.tree();
         const { proof: depositProof, edgeIndex } = merkleProofInput(localTree, hashNote(deposit));
 
-        // one real new note and three fakes, so slots 1 to 3 carry messages nobody reads
+        // one real new note and five fakes, so slots 1 to 5 carry messages nobody reads
         const kept: Note = { ownerHash: alice.ownerHash, sharedNonce: nonce(2001), assetId: usdc.id, amount: deposit.amount };
-        const recipients = [kept, fakeNote(nonce(2002)), fakeNote(nonce(2003)), fakeNote(nonce(2004))];
+        const recipients = [kept, fakeNote(nonce(2002)), fakeNote(nonce(2003)), fakeNote(nonce(2004)), fakeNote(nonce(2008)), fakeNote(nonce(2009))];
         const recipientHashes = [
             hashNote(kept),
             hashFakeCommitment({ nonce: nonce(2002) }),
             hashFakeCommitment({ nonce: nonce(2003) }),
             hashFakeCommitment({ nonce: nonce(2004) }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(2008) }),
+            hashFakeCommitment({ nonce: nonce(2009) }),
+        ] as SendsFields;
         const nullifiers = [
             hashNullifier({ nullifierSecret: alice.nullifierSecret, sharedNonce: deposit.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: depositProof.index, ownerKeysHash: alice.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
             hashFakeNullifier({ nonce: nonce(2007) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // any bytes work, the contract only hashes them
-        const messages: Hex[] = ["0x01", "0x02", "0x03", "0x04"];
+        const messages: Hex[] = ["0x01", "0x02", "0x03", "0x04", "0x05", "0x06"];
         const messageHashes = hashMessages(messages);
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const ts = await w.timeStamps();
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(alice.eddsaKey, publicHash);
@@ -122,17 +124,17 @@ describe("ClaudesLilMessageBinding", async function () {
 
         // swapping a message changes its entry in message_hashes, a public input the proof was made for. The generated
         // verifier reverts with its own errors instead of returning false, so no VerificationFailed to match on
-        for (let slot = 0; slot < CIRCUIT_SIZE; slot++) {
+        for (let slot = 0; slot < MAX_SENDS; slot++) {
             const swapped = [...messages];
             swapped[slot] = "0xff";
             await assert.rejects(w.warptoad.write.transactPrivate([{ ...tx, messages: swapped }]), `message ${slot} swapped`);
         }
         // and every slot needs one, the contract checks that before it gets to the verifier
-        await assert.rejects(w.warptoad.write.transactPrivate([{ ...tx, messages: messages.slice(0, CIRCUIT_SIZE - 1) }]), /WrongCircuitSize/);
+        await assert.rejects(w.warptoad.write.transactPrivate([{ ...tx, messages: messages.slice(0, MAX_SENDS - 1) }]), /WrongCircuitSize/);
         assert.deepEqual((await w.tree()).leaves.slice(-1), [hashNote(deposit)], "nothing got inserted");
 
         await w.send(w.warptoad.write.transactPrivate([tx]));
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[0]]) > 0n, true, "alice's deposit is spent");
-        assert.deepEqual((await w.tree()).leaves.slice(-4), recipientHashes);
+        assert.deepEqual((await w.tree()).leaves.slice(-6), recipientHashes);
     });
 });

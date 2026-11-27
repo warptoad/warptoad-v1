@@ -19,7 +19,7 @@ import { network } from "hardhat";
 import { Noir, type CompiledCircuit, type InputMap } from "@noir-lang/noir_js";
 import type { derivePublicKey as DerivePublicKey, signMessage as SignMessage } from "@zk-kit/eddsa-poseidon";
 import type { Hex } from "viem";
-import { CIRCUIT_SIZE, GIGA_INDEX_BITS, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK, GIGA_RANGES_SIZE } from "../src/constants.js";
+import { GIGA_INDEX_BITS, GIGA_RANGE_PACKS, GIGA_RANGES_PER_PACK, GIGA_RANGES_SIZE, MAX_SENDS, MAX_SPENDS } from "../src/constants.js";
 import {
     hashAssetId,
     hashFakeCommitment,
@@ -32,7 +32,8 @@ import {
     packGigaRanges,
     unpackGigaRanges,
     UNUSED_GIGA_RANGE,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import { emptyProof, fakeNote, fakeSpendInput, hashNote, joinSplitSelectors, noUnshield, padAuths, recipientInput, spendInput, toNoirInputs } from "../src/proving.js";
 import { hashMessages } from "../src/messages.js";
@@ -102,7 +103,7 @@ describe("ClaudesLilGigaRanges", async function () {
         const ownerKeysHash = hashOwnerKeys({ spendPubKey: pubKey, nullifierSecret });
         const asset: Asset = { packedGigaRanges0, packedGigaRanges1, wrapperId: 0x1234n };
         const assetId = hashAssetId(asset);
-        const MESSAGE_HASHES = hashMessages(["0x", "0x", "0x", "0x"] as Hex[]);
+        const MESSAGE_HASHES = hashMessages(["0x", "0x", "0x", "0x", "0x", "0x"] as Hex[]);
         // nothing checks the time here, but it is in the hash the spender signs
         const PROOF_EXPIRE_TIME_STAMP = 2n;
 
@@ -128,18 +129,25 @@ describe("ClaudesLilGigaRanges", async function () {
             const ownerHash = hashOwner({ ownerKeysHash, gigaIndex });
             const spent: Note = { ownerHash, sharedNonce: 1n, assetId, amount: 100n };
             const out: Note = { ownerHash, sharedNonce: 2n, assetId, amount: 100n };
-            const recipients = [out, fakeNote(11n), fakeNote(12n), fakeNote(13n)];
-            const recipientHashes = [hashNote(out), hashFakeCommitment({ nonce: 11n }), hashFakeCommitment({ nonce: 12n }), hashFakeCommitment({ nonce: 13n })] as CircuitSizeFields;
+            const recipients = [out, fakeNote(11n), fakeNote(12n), fakeNote(13n), fakeNote(17n), fakeNote(18n)];
+            const recipientHashes = [
+                hashNote(out),
+                hashFakeCommitment({ nonce: 11n }),
+                hashFakeCommitment({ nonce: 12n }),
+                hashFakeCommitment({ nonce: 13n }),
+                hashFakeCommitment({ nonce: 17n }),
+                hashFakeCommitment({ nonce: 18n }),
+            ] as SendsFields;
             const nullifiers = [
                 hashNullifier({ nullifierSecret, sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: 0n, ownerKeysHash: ownerKeysHash }),
                 hashFakeNullifier({ nonce: 14n }),
                 hashFakeNullifier({ nonce: 15n }),
                 hashFakeNullifier({ nonce: 16n }),
-            ] as CircuitSizeFields;
-            const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+            ] as SpendsFields;
+            const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
             const publicHash = hashPublic({ proofExpireTimeStamp: PROOF_EXPIRE_TIME_STAMP, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
             const sig = signMessage(eddsaKey, publicHash);
-            assert.equal(recipients.length, CIRCUIT_SIZE);
+            assert.equal(recipients.length, MAX_SENDS);
             // `spendInput` refuses a giga index the asset does not trust. So a hint of our own goes in by hand, on top
             // of a spend the sdk does want to build
             let spend = spendInput(spent, ownerKeysHash, spendAsset, emptyProof(), 0n, hint === undefined ? gigaIndex : RANGES[0].first);
@@ -233,7 +241,7 @@ describe("ClaudesLilGigaRanges", async function () {
             // this chain at giga index 150 instead of the 0 the local chain config gives it
             const chainConfig = await viem.deployContract("ChainConfig", [[31337n], [{ gigaIndex: GIGA_INDEX, chainSymbol: "local", chainName: "Local" }]]);
             const verifier = await viem.deployContract("WarptoadVerifier");
-            warptoad = await viem.deployContract("Warptoad", [verifier.address, BigInt(CIRCUIT_SIZE), chainConfig.address], {
+            warptoad = await viem.deployContract("Warptoad", [verifier.address, BigInt(MAX_SPENDS), BigInt(MAX_SENDS), chainConfig.address], {
                 libraries: { SkinnyIMTPoseidon2WriteStorage: infra.skinnyIMT },
             });
             factory = await viem.deployContract("MockWrapperFactory");

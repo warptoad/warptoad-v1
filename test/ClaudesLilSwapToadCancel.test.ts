@@ -18,7 +18,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import type { CompiledCircuit } from "@noir-lang/noir_js";
 import type { Note } from "../src/types.js";
-import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type CircuitSizeFields } from "../src/hashing.js";
+import { hashFakeCommitment, hashFakeNullifier, hashNullifier, hashPublic, type SendsFields, type SpendsFields } from "../src/hashing.js";
 import {
     fakeNote,
     fakeSpendInput,
@@ -82,23 +82,25 @@ describe("ClaudesLilSwapToadCancel", async function () {
 
         // the only real new note: same asset and amount as the offered one, back under alice's main keys
         refund = { ownerHash: alice.ownerHash, sharedNonce: nonce(2001), assetId: usdc.id, amount: offered.note.amount };
-        const recipients = [refund, fakeNote(nonce(2002)), fakeNote(nonce(2003)), fakeNote(nonce(2004))];
+        const recipients = [refund, fakeNote(nonce(2002)), fakeNote(nonce(2003)), fakeNote(nonce(2004)), fakeNote(nonce(2008)), fakeNote(nonce(2009))];
         const recipientHashes = [
             hashNote(refund),
             hashFakeCommitment({ nonce: nonce(2002) }),
             hashFakeCommitment({ nonce: nonce(2003) }),
             hashFakeCommitment({ nonce: nonce(2004) }),
-        ] as CircuitSizeFields;
+            hashFakeCommitment({ nonce: nonce(2008) }),
+            hashFakeCommitment({ nonce: nonce(2009) }),
+        ] as SendsFields;
         // nullified with the note's own secret, not alice's: the same nullifier a fill of this note would have used
         const nullifiers = [
             hashNullifier({ nullifierSecret: swapToadStorageOf(offered.note).sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index, ownerKeysHash: offered.owner.ownerKeysHash }),
             hashFakeNullifier({ nonce: nonce(2005) }),
             hashFakeNullifier({ nonce: nonce(2006) }),
             hashFakeNullifier({ nonce: nonce(2007) }),
-        ] as CircuitSizeFields;
+        ] as SpendsFields;
         // what the spender authorizes: every message, unshield, nullifier and new note of this tx. The contract
         // computes the same hash, see `hashPublic`
-        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+        const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
         const ts = await w.timeStamps();
         const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes: MESSAGE_HASHES, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
         const sig = signMessage(offered.owner.eddsaKey, publicHash);
@@ -141,7 +143,7 @@ describe("ClaudesLilSwapToadCancel", async function () {
         await w.send(w.warptoad.write.transactPrivate([tx]));
 
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[0]]) > 0n, true, "the offered note is spent");
-        assert.deepEqual((await w.tree()).leaves.slice(-4), recipientHashes);
+        assert.deepEqual((await w.tree()).leaves.slice(-6), recipientHashes);
         // and it can't be cancelled twice
         await assert.rejects(w.warptoad.write.transactPrivate([tx]), /NullifierAlreadySpent/);
     });

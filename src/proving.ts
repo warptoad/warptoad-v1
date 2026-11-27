@@ -18,7 +18,7 @@ import {
     unpackGigaRanges,
     type CircuitCompAuthSigInputs,
     type CircuitCompStorage,
-    type CircuitSizeFields,
+    type SpendsFields,
 } from "./hashing.js";
 import type {
     Asset,
@@ -239,7 +239,7 @@ export function fakeSpendInput(nonce: bigint): CommitmentSpendProofInput {
  * `spend_selectors` for a tx where join_split checks every spend. Fake slots need a known selector too, join_split
  * skips them. A swaptoad fill puts SWAP_TOAD_SELECTOR in the slots of the maker's notes instead
  */
-export function joinSplitSelectors(): CircuitSizeFields {
+export function joinSplitSelectors(): SpendsFields {
     return [JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR, JOIN_SPLIT_SELECTOR];
 }
 

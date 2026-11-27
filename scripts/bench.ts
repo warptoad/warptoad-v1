@@ -25,7 +25,7 @@ import { cpus, release, totalmem } from "node:os";
 import { gunzipSync } from "node:zlib";
 import { Noir, type CompiledCircuit, type InputMap } from "@noir-lang/noir_js";
 import { bytesToHex, decodeFunctionData, toHex, type Address, type Hex } from "viem";
-import { CIRCUIT_SIZE, JOIN_SPLIT_SELECTOR, MAX_TREE_DEPTH, SWAP_TOAD_SELECTOR } from "../src/constants.js";
+import { JOIN_SPLIT_SELECTOR, MAX_SENDS, MAX_SPENDS, MAX_TREE_DEPTH, SWAP_TOAD_SELECTOR } from "../src/constants.js";
 import {
     hashCircuitComponentAuthSig,
     hashCommitment,
@@ -33,7 +33,8 @@ import {
     hashFakeNullifier,
     hashNullifier,
     hashPublic,
-    type CircuitSizeFields,
+    type SendsFields,
+    type SpendsFields,
 } from "../src/hashing.js";
 import {
     fakeNote,
@@ -228,7 +229,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
     const messages: Hex[] = [];
     const unshielding: UnshieldingCommitmentInput[] = [];
     let unshield: { recipient: Address; note: Note; side: TokenSide } | undefined;
-    for (let i = 0; i < CIRCUIT_SIZE; i++) {
+    for (let i = 0; i < MAX_SENDS; i++) {
         const out = outs[i];
         const fakeNonce = nonce(n + i);
         if (out === undefined) {
@@ -253,14 +254,14 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
             unshielding.push(noUnshield());
         }
     }
-    const fakeSpendNonces = Array.from({ length: CIRCUIT_SIZE - 1 }, (_, i) => nonce(n + CIRCUIT_SIZE + i));
+    const fakeSpendNonces = Array.from({ length: MAX_SPENDS - 1 }, (_, i) => nonce(n + MAX_SENDS + i));
     const nullifiers = [
         hashNullifier({ nullifierSecret: nullifierSecretOf(spent, owner), sharedNonce: spent.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: localProof.index, ownerKeysHash: owner.ownerKeysHash }),
         ...fakeSpendNonces.map((k) => hashFakeNullifier({ nonce: k })),
-    ] as CircuitSizeFields;
+    ] as SpendsFields;
     const messageHashes = hashMessages(messages);
     const ts = await w.timeStamps();
-    const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes as CircuitSizeFields });
+    const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes as SendsFields });
     const sig = signMessage(owner.eddsaKey, publicHash);
 
     await proveAndSend(
@@ -273,7 +274,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
                 message_hashes: messageHashes,
                 unshielding_commits: unshielding,
                 nullifiers,
-                new_commit_hashes: recipientHashes as CircuitSizeFields,
+                new_commit_hashes: recipientHashes as SendsFields,
             },
             priv_in: {
                 new_commits: recipients.map((r) => recipientInput(r)),
@@ -287,7 +288,7 @@ async function joinSplit(name: string, owner: Party, spent: Note, side: TokenSid
             },
         },
         (proof) => ({
-            ...privateTx(w, { root: localTree.root, edgeIndex, ts, nullifiers, recipientHashes: recipientHashes as CircuitSizeFields, proof, unshield }),
+            ...privateTx(w, { root: localTree.root, edgeIndex, ts, nullifiers, recipientHashes: recipientHashes as SendsFields, proof, unshield }),
             messages,
         }),
     );
@@ -324,16 +325,30 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
     const { proof: daiProof } = merkleProofInput(localTree, hashNote(bobDai.note));
     const bobChange = swapToadNote(w, bob, { assetId: dai.id, amount: bobDai.note.amount - payment.amount, authExpiry }, 5040);
     const bobUsdc = swapToadNote(w, bob, { assetId: usdc.id, amount: offered.note.amount - change.amount, authExpiry }, 5050);
-    const recipientHashes = [hashCommitment(change), hashCommitment(payment), hashNote(bobChange.note), hashNote(bobUsdc.note)] as CircuitSizeFields;
-    const messages = [...aliceMessages, await encryptNote(bobChange.note, viewKeyOf(bob).publicKey), await encryptNote(bobUsdc.note, viewKeyOf(bob).publicKey)];
+    // the proof has room for 6 new notes, the last 2 stay fake
+    const recipientHashes = [
+        hashCommitment(change),
+        hashCommitment(payment),
+        hashNote(bobChange.note),
+        hashNote(bobUsdc.note),
+        hashFakeCommitment({ nonce: nonce(5062) }),
+        hashFakeCommitment({ nonce: nonce(5063) }),
+    ] as SendsFields;
+    const messages = [
+        ...aliceMessages,
+        await encryptNote(bobChange.note, viewKeyOf(bob).publicKey),
+        await encryptNote(bobUsdc.note, viewKeyOf(bob).publicKey),
+        await fakeMessage(nonce(5062)),
+        await fakeMessage(nonce(5063)),
+    ];
     const messageHashes = hashMessages(messages);
     const nullifiers = [
         hashNullifier({ nullifierSecret: offeredStorage.sharedNullifierSecret, sharedNonce: offered.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: offeredProof.index, ownerKeysHash: offered.owner.ownerKeysHash }),
         hashNullifier({ nullifierSecret: swapToadStorageOf(bobDai.note).sharedNullifierSecret, sharedNonce: bobDai.note.sharedNonce, gigaLeafIndex: gigaIndex, localLeafIndex: daiProof.index, ownerKeysHash: bobDai.owner.ownerKeysHash }),
         hashFakeNullifier({ nonce: nonce(5060) }),
         hashFakeNullifier({ nonce: nonce(5061) }),
-    ] as CircuitSizeFields;
-    const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield()];
+    ] as SpendsFields;
+    const unshielding = [noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield(), noUnshield()];
     const publicHash = hashPublic({ proofExpireTimeStamp: ts.proof_expire_time_stamp, messageHashes, unshieldingCommitments: unshielding, nullifiers, recipientCommitmentHashes: recipientHashes });
     const sig = signMessage(bobDai.owner.eddsaKey, publicHash);
 
@@ -350,7 +365,14 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
                 new_commit_hashes: recipientHashes,
             },
             priv_in: {
-                new_commits: [sealedRecipientInput(change), sealedRecipientInput(payment), recipientInput(bobChange.note), recipientInput(bobUsdc.note)],
+                new_commits: [
+                    sealedRecipientInput(change),
+                    sealedRecipientInput(payment),
+                    recipientInput(bobChange.note),
+                    recipientInput(bobUsdc.note),
+                    recipientInput(fakeNote(nonce(5062))),
+                    recipientInput(fakeNote(nonce(5063))),
+                ],
                 real_new_commits: 4,
                 spend_commits: [
                     spendInput(offered.note, offered.owner.ownerKeysHash, usdc.asset, offeredProof, edgeIndex, gigaIndex),
@@ -518,7 +540,7 @@ ${table(
 
 ## Circuit
 
-CIRCUIT_SIZE ${CIRCUIT_SIZE}, MAX_TREE_DEPTH ${MAX_TREE_DEPTH}. nargo ${firstLine("nargo", ["--version"]).replace("nargo version = ", "")}, bb ${firstLine("bb", ["--version"])},
+MAX_SPENDS ${MAX_SPENDS}, MAX_SENDS ${MAX_SENDS}, MAX_TREE_DEPTH ${MAX_TREE_DEPTH}. nargo ${firstLine("nargo", ["--version"]).replace("nargo version = ", "")}, bb ${firstLine("bb", ["--version"])},
 bb.js ${packageVersion("@aztec/bb.js")}, noir_js ${packageVersion("@noir-lang/noir_js")}
 
 ${table(

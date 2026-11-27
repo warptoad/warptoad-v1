@@ -27,8 +27,10 @@ export type PubKey = { x: bigint; y: bigint };
 export type CircuitCompStorage = bigint[];
 /** `[Field; CIRCUIT_COMP_AUTH_SIZE]`, see `authSigInputs` in proving.ts to pad a shorter list */
 export type CircuitCompAuthSigInputs = bigint[];
-/** `[Field; CIRCUIT_SIZE]` */
-export type CircuitSizeFields = [bigint, bigint, bigint, bigint];
+/** `[Field; MAX_SPENDS]`: nullifiers and spend selectors */
+export type SpendsFields = [bigint, bigint, bigint, bigint];
+/** `[Field; MAX_SENDS]`: new note hashes and message hashes */
+export type SendsFields = [bigint, bigint, bigint, bigint, bigint, bigint];
 
 /** `hash_giga_leaf`: Poseidon2([local_root, local_edge_index, GIGA_LEAF_DOMAIN]) */
 export function hashGigaLeaf({
@@ -134,10 +136,10 @@ export function hashPublic({
     recipientCommitmentHashes,
 }: {
     proofExpireTimeStamp: bigint;
-    messageHashes: CircuitSizeFields;
+    messageHashes: SendsFields;
     unshieldingCommitments: UnshieldingCommitmentInput[];
-    nullifiers: CircuitSizeFields;
-    recipientCommitmentHashes: CircuitSizeFields;
+    nullifiers: SpendsFields;
+    recipientCommitmentHashes: SendsFields;
 }): bigint {
     return keccak31Byte(
         encodeAbiParameters(
