@@ -1,6 +1,9 @@
 use crate::lib::constants::MAX_TOAD_SWAPS;
 use crate::lib::{
-    constants::{NON_CIRCUIT_COMP_AUTH_INPUTS, SWAP_TOAD_SELECTOR, SWAPTOAD_MAX_SPENDS},
+    constants::{
+        NON_CIRCUIT_COMP_AUTH_INPUTS, SWAP_TOAD_MISC_AUTH_INPUTS, SWAP_TOAD_SELECTOR,
+        SWAPTOAD_MAX_SPENDS,
+    },
     hashing::hash_nullifier,
     misc::{check_root, lower_or_equal},
 };
@@ -13,6 +16,7 @@ use crate::types::private_inputs::AuthInputs;
 use crate::types::private_inputs::PrivInputs;
 use crate::types::public_inputs::PubInputs;
 use crate::types::public_inputs::PubRootsAndIndexes;
+use crate::lib::constants::MAX_SENDS;
 
 //--------------offsets/constants-------------------
 pub struct SwapToadStorageOffsets {
@@ -38,15 +42,19 @@ struct SwapToadOrderOffsets {
 }
 
 global SWAPTOAD_ORDER_OFFSETS: SwapToadOrderOffsets = SwapToadOrderOffsets {
-    new_commits: NON_CIRCUIT_COMP_AUTH_INPUTS,
-    spend_commits: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SENDS,
-    message_hashes: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SENDS + SWAPTOAD_MAX_SPENDS,
+    spend_commits: NON_CIRCUIT_COMP_AUTH_INPUTS ,
+    new_commits: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SPENDS,
+    message_hashes: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SPENDS + SWAPTOAD_MAX_SENDS,
     expiry: NON_CIRCUIT_COMP_AUTH_INPUTS
-        + SWAPTOAD_MAX_SENDS
         + SWAPTOAD_MAX_SPENDS
-        + SWAPTOAD_MAX_SPENDS,
+        + SWAPTOAD_MAX_SENDS
+        + SWAPTOAD_MAX_SENDS,
 };
-
+// TODO find good place for static asserts like this
+// std::static_assert(
+//     SWAPTOAD_ORDER_OFFSETS.expiry + SWAP_TOAD_MISC_AUTH_INPUTS == AUTH_HASH_SIZE,
+//     "the swaptoad order does not fill the auth inputs exactly, check SWAPTOAD_ORDER_OFFSETS",
+// );
 fn check_spend(
     spend_selector: Field,
     spend_commit: ProvenCommitLeaf,
@@ -121,7 +129,6 @@ fn check_new(
         "expected order_message_hash hash does not line up with message_hashes in public inputs",
     );
     assert(unshield_asset_id == 0x00, "maker commitments cannot unshield");
-
 }
 
 fn check_sig<let AUTH_HASH_SIZE: u32>(
@@ -165,6 +172,8 @@ fn check_commits<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_
             );
             next_spend_curr += 1;
         }
+    }
+    for j in 0..SWAPTOAD_MAX_SENDS {
         // --- new_commit check ---
         let new_commit: Field = auth.inputs[SWAPTOAD_ORDER_OFFSETS.new_commits + j];
         if (new_commit != 0x00) {

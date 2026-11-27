@@ -71,7 +71,7 @@ struct UnshieldTarget {
     bytes wrapperArgs;
 }
 
-/// @dev everything `verifyShieldedTx` needs. All arrays are CIRCUIT_SIZE long
+/// @dev everything `verifyShieldedTx` needs. `nullifiers` is MAX_SPENDS long, all other arrays are MAX_SENDS long
 struct ShieldedTx {
     PubRootsAndIndexes roots;
     TimeStamps timeStamps; // checked against block.timestamp
@@ -101,9 +101,11 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
 
     /// @notice verifies proofs of the main circuit, see circuits/src/main.nr
     IWarptoadVerifier public immutable verifier;
-    /// @notice mirrors `CIRCUIT_SIZE` in circuits/src/constants.nr: amount of spend and recipient commitment slots per proof
-    uint256 public immutable CIRCUIT_SIZE;
-    /// @dev roots, indexes, timestamps and public hash. Everything that isn't an array of CIRCUIT_SIZE
+    /// @notice mirrors `MAX_SPENDS` in circuits/src/lib/constants.nr: amount of nullifiers per proof
+    uint256 public immutable MAX_SPENDS;
+    /// @notice mirrors `MAX_SENDS` in circuits/src/lib/constants.nr: amount of recipient commitment slots per proof
+    uint256 public immutable MAX_SENDS;
+    /// @dev roots, indexes, timestamps and public hash. Everything that isn't an array of MAX_SPENDS or MAX_SENDS
     uint256 private constant PUBLIC_INPUTS_HEAD = 8;
     /// @dev mirrors `GIGA_INDEX_BITS` in circuits/src/constants.nr: a giga index is never more than the giga tree is deep
     uint256 private constant GIGA_INDEX_BITS = 40;
@@ -167,15 +169,17 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
 
     /**
      * @param _verifier: WarptoadVerifier.sol, generated from the circuit with `pnpm noir`
-     * @param _circuitSize: CIRCUIT_SIZE of the circuit `_verifier` was generated for
+     * @param _maxSpends: MAX_SPENDS of the circuit `_verifier` was generated for
+     * @param _maxSends: MAX_SENDS of that circuit
      */
     /**
      * @param _chainConfig: see ChainConfig.sol. The giga index comes from there based on `block.chainid` so this
      * constructor has no chain specific args and the init code is the same on every chain
      */
-    constructor(address _verifier, uint256 _circuitSize, address _chainConfig) {
+    constructor(address _verifier, uint256 _maxSpends, uint256 _maxSends, address _chainConfig) {
         verifier = IWarptoadVerifier(_verifier);
-        CIRCUIT_SIZE = _circuitSize;
+        MAX_SPENDS = _maxSpends;
+        MAX_SENDS = _maxSends;
         gigaIndex = IChainConfig(_chainConfig).gigaIndex();
 
         SkinnyIMTPoseidon2WriteStorage.init(commitmentTree);
@@ -326,7 +330,7 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
     function transactPrivate(ShieldedTx calldata _tx) external nonReentrant {
         _spendNullifiers(_tx.nullifiers);
         _checkRootsAndTimeStamps(_tx.roots, _tx.timeStamps);
-        // also checks every array is CIRCUIT_SIZE long, messages included
+        // also checks nullifiers is MAX_SPENDS long and every other array MAX_SENDS, messages included
         bytes32[] memory publicInputs = formatPublicInputs(
             _tx.roots,
             _tx.timeStamps,
@@ -494,19 +498,19 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         uint256[] calldata _recipientCommitmentsHashes,
         uint256 _gigaIndex
     ) public view returns (bytes32[] memory publicInputs) {
-        uint256 size = CIRCUIT_SIZE;
-        if (_messages.length != size)
-            revert WrongCircuitSize(size, _messages.length);
-        if (_unshieldingCommitments.length != size)
-            revert WrongCircuitSize(size, _unshieldingCommitments.length);
-        if (_nullifiers.length != size)
-            revert WrongCircuitSize(size, _nullifiers.length);
-        if (_recipientCommitmentsHashes.length != size) {
-            revert WrongCircuitSize(size, _recipientCommitmentsHashes.length);
+        // one message, unshielding commitment and recipient commitment per send. Nullifiers are the spends
+        if (_messages.length != MAX_SENDS)
+            revert WrongCircuitSize(MAX_SENDS, _messages.length);
+        if (_unshieldingCommitments.length != MAX_SENDS)
+            revert WrongCircuitSize(MAX_SENDS, _unshieldingCommitments.length);
+        if (_nullifiers.length != MAX_SPENDS)
+            revert WrongCircuitSize(MAX_SPENDS, _nullifiers.length);
+        if (_recipientCommitmentsHashes.length != MAX_SENDS) {
+            revert WrongCircuitSize(MAX_SENDS, _recipientCommitmentsHashes.length);
         }
 
-        // head + message hashes + unshielding (6 fields each) + nullifiers + recipient commitments
-        publicInputs = new bytes32[](PUBLIC_INPUTS_HEAD + size * 9);
+        // head + per send: message hash, unshielding (6 fields) and recipient commitment + per spend: nullifier
+        publicInputs = new bytes32[](PUBLIC_INPUTS_HEAD + MAX_SENDS * 8 + MAX_SPENDS);
 
         publicInputs[0] = bytes32(_roots.localRoot);
         publicInputs[1] = bytes32(_roots.localEdgeIndex);
@@ -517,8 +521,8 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         publicInputs[6] = bytes32(_timeStamps.historicTimeStamp);
 
         // a loop of its own: together with the offsets below the stack gets too deep
-        uint256[] memory messageHashes = new uint256[](size);
-        for (uint256 i = 0; i < size; i++) {
+        uint256[] memory messageHashes = new uint256[](MAX_SENDS);
+        for (uint256 i = 0; i < MAX_SENDS; i++) {
             messageHashes[i] = keccak31Byte(_messages[i]);
             publicInputs[PUBLIC_INPUTS_HEAD + i] = bytes32(messageHashes[i]);
         }
@@ -536,10 +540,13 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             )
         );
 
-        uint256 unshieldingOffset = PUBLIC_INPUTS_HEAD + size;
-        uint256 nullifiersOffset = unshieldingOffset + size * 6;
-        uint256 recipientsOffset = nullifiersOffset + size;
-        for (uint256 i = 0; i < size; i++) {
+        uint256 unshieldingOffset = PUBLIC_INPUTS_HEAD + MAX_SENDS;
+        uint256 nullifiersOffset = unshieldingOffset + MAX_SENDS * 6;
+        uint256 recipientsOffset = nullifiersOffset + MAX_SPENDS;
+        for (uint256 i = 0; i < MAX_SPENDS; i++) {
+            publicInputs[nullifiersOffset + i] = bytes32(_nullifiers[i]);
+        }
+        for (uint256 i = 0; i < MAX_SENDS; i++) {
             publicInputs[unshieldingOffset + i * 6] = bytes32(
                 _unshieldingCommitments[i].recipient
             );
@@ -558,7 +565,6 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             publicInputs[unshieldingOffset + i * 6 + 5] = bytes32(
                 _unshieldingCommitments[i].wrapperId
             );
-            publicInputs[nullifiersOffset + i] = bytes32(_nullifiers[i]);
             publicInputs[recipientsOffset + i] = bytes32(
                 _recipientCommitmentsHashes[i]
             );

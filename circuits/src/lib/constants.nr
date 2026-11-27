@@ -35,8 +35,13 @@ pub global SWAP_TOAD_MISC_AUTH_INPUTS: u32 = 1;
 // Or sell 3 different asset_ids
 // then it also needs to contrain the public messages hashes in the case of recieving 3 payment commitments
 pub global NON_CIRCUIT_COMP_AUTH_INPUTS: u32 = 1;
-pub global CIRCUIT_COMP_AUTH_SIZE: u32 =
-    NON_CIRCUIT_COMP_AUTH_INPUTS + 3 * SWAPTOAD_MAX_SPENDS + SWAP_TOAD_MISC_AUTH_INPUTS;
+pub global CIRCUIT_COMP_AUTH_SIZE: u32 = NON_CIRCUIT_COMP_AUTH_INPUTS
+    + SWAPTOAD_MAX_SPENDS           // maker commits spend
+    + SWAPTOAD_MAX_SENDS            // maker change commits
+    + SWAPTOAD_MAX_SENDS            // maker change commits encypted blobs
+    + SWAP_TOAD_MISC_AUTH_INPUTS    // order expiry
+;
+
 pub global CIRCUIT_COMP_STORAGE_SIZE: u32 = 7;
 pub global CIRCUIT_COMP_STORAGE_EMPTY: [Field; CIRCUIT_COMP_STORAGE_SIZE] = std::mem::zeroed();
 pub global CIRCUIT_COMP_STORAGE_EMPTY_HASH: Field =
@@ -45,12 +50,11 @@ pub global CIRCUIT_COMP_STORAGE_EMPTY_HASH: Field =
 // no tree resets: at ~12M leaves/day 2^40 lasts ~250 years, quantum breaks bn254 first
 pub global MAX_TREE_DEPTH: u32 = 40;
 
-
 pub global MAX_AUTH_SIGS: u32 = 6;
 // TODO assert this number does not go higher then MAX_AUTH_SIGS and MAX_SPENDS
 // one use case for 2 swaps that is important
 // user swaps 1 nft for another users 1 nft.
-// but user has no eth for gas, only DAI. That other user also has no eth. So who pays? 
+// but user has no eth for gas, only DAI. That other user also has no eth. So who pays?
 // A second market maker!
 // so i 1 proof, 1 tx:
 // swap nft #420 for nft #120 (mark x tony)
@@ -86,6 +90,3 @@ pub global FAKE_NULLIFIER_DOMAIN: Field =
     0x00000000000000000000000000000000000046414b455f4e554c4c4946494552;
 pub global FAKE_COMMIT_DOMAIN: Field =
     0x000000000000000000000000000000000046414b455f434f4d4d49544d454e54;
-
-
-
