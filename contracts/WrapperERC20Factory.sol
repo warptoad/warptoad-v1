@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.28;
 
-// @WARNING packedGigaRanges0 AND packedGigaRanges1 ARE NEVER SET. THEY ARE 0, SO EVERY ASSET ONLY TRUSTS GIGA INDEX 0.
-// SET REAL RANGES IN THE CONSTRUCTOR BEFORE THIS GOES ANYWHERE NEAR A SECOND CHAIN!
-
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {Create2} from "@openzeppelin/contracts/utils/Create2.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
@@ -83,12 +80,19 @@ contract WrapperFactory is IWrapperFactory, ReentrancyGuard {
      * @param _symbolPreFix, _namePreFix: same on every chain, ex "wt" and "Warptoad"
      * @param _chainConfig: see ChainConfig.sol. chainSymbol and chainName come from there based on `block.chainid`
      * so this constructor has no chain specific args and the init code is the same on every chain
+     * @param _packedGigaRanges0, _packedGigaRanges1: the giga indexes (chains) every wrapper of this factory trusts,
+     * see Warptoad._isInGigaRanges for how they are packed. They go into every assetId. Pass the same ones on every
+     * chain, they are in the init code. One set of ranges per factory on purpose: all wrappers share this contract's
+     * balance of underlying tokens, so a wrapper with weaker ranges could drain the others
      */
     constructor(
         string memory _symbolPreFix,
         string memory _namePreFix,
         address _warptoad,
-        address _chainConfig
+        address _chainConfig,
+        // what gigaIndexes/chains are trusted by wrapper
+        uint256 _packedGigaRanges0,
+        uint256 _packedGigaRanges1
     ) {
         symbolPreFix = _symbolPreFix;
         namePreFix = _namePreFix;
@@ -97,6 +101,9 @@ contract WrapperFactory is IWrapperFactory, ReentrancyGuard {
         chainName = _chain.chainName;
         warptoad = _warptoad;
         gigaIndex = IWarptoad(warptoad).gigaIndex();
+        packedGigaRanges0 = _packedGigaRanges0;
+        packedGigaRanges1 = _packedGigaRanges1;
+
     }
 
     // Takes a symbol like USDC -> wtUSDC@eth for example on L1
@@ -162,7 +169,6 @@ contract WrapperFactory is IWrapperFactory, ReentrancyGuard {
         // CREATE2 so the wrapper lands on the same address on every chain this factory is deployed on.
         // The address commits to the init code, so to all constructor args. That is what makes
         // `_deployedWrapper == _wrapper` in unShield actually verify the args. Salt can be constant
-        // TODO switch statement?
         address _wrapper = address(
             new WrapperERC20{salt: bytes32(0)}(
                 _underlying,
@@ -177,9 +183,10 @@ contract WrapperFactory is IWrapperFactory, ReentrancyGuard {
             gigaIndex: _gigaIndex
         });
         wrappers[_underlying][_gigaIndex] = _wrapper;
+        
+        // so wallets can find this asset's preimage from its assetId. Once per wrapper instead of a check per shield
         uint256 _wrapperAssetHash = _hashAssetArgs(_wrapper, _underlying);
         wrapperOf[_wrapperAssetHash] = _wrapper;
-        // so wallets can find this asset's preimage from its assetId. Once per wrapper instead of a check per shield
         IWarptoad(warptoad).registerAsset(
             packedGigaRanges0,
             packedGigaRanges1,

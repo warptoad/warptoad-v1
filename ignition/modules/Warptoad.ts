@@ -1,6 +1,7 @@
 import { buildModule } from "@nomicfoundation/hardhat-ignition/modules";
-import { NAME_PREFIX, SYMBOL_PREFIX, chainConfigArgs } from "../../src/config.js";
+import { NAME_PREFIX, SYMBOL_PREFIX, WRAPPER_FACTORY_GIGA_RANGES, chainConfigArgs } from "../../src/config.js";
 import { MAX_SENDS, MAX_SPENDS } from "../../src/constants.js";
+import { packGigaRanges } from "../../src/hashing.js";
 import skinnyIMTArtifact from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/SkinnyIMTPoseidon2WriteStorage" with { type: "json" };
 import IMTSalts from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/create2-salts.json" with { type: "json" };
 
@@ -44,7 +45,9 @@ export default buildModule("Warptoad", (m) => {
         { libraries: { SkinnyIMTPoseidon2WriteStorage: skinnyIMT } },
     );
 
-    const wrapperFactory = m.contract("WrapperFactory", [SYMBOL_PREFIX, NAME_PREFIX, warptoad, chainConfig]);
+    // same ranges on every chain, they are in the factory's init code. See WRAPPER_FACTORY_GIGA_RANGES
+    const [packedGigaRanges0, packedGigaRanges1] = packGigaRanges(WRAPPER_FACTORY_GIGA_RANGES);
+    const wrapperFactory = m.contract("WrapperFactory", [SYMBOL_PREFIX, NAME_PREFIX, warptoad, chainConfig, packedGigaRanges0, packedGigaRanges1]);
 
     return { chainConfig, warptoad, verifier, wrapperFactory, skinnyIMT };
 });

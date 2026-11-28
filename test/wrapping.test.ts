@@ -8,9 +8,9 @@ import { before, beforeEach, describe, it } from "node:test";
 import { artifacts, network } from "hardhat";
 import type { ContractReturnType } from "@nomicfoundation/hardhat-viem/types";
 import { getAddress, parseEventLogs, type Address, type Hex } from "viem";
-import { chainName, chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX } from "../src/config.js";
+import { chainName, chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX, WRAPPER_FACTORY_GIGA_RANGES } from "../src/config.js";
 import { MAX_SENDS, MAX_SPENDS } from "../src/constants.js";
-import { hashAssetId, hashCommitment, hashPublic, keccak31Byte, type SendsFields, type SpendsFields } from "../src/hashing.js";
+import { hashAssetId, hashCommitment, hashPublic, keccak31Byte, packGigaRanges, type SendsFields, type SpendsFields } from "../src/hashing.js";
 import {
     assetOf,
     computeWrapperAddress,
@@ -34,7 +34,7 @@ describe("Warptoad contracts", async function () {
 
     let infra: Infra;
     let d: Deployment;
-    /** the 2 packs of giga index ranges the factory bakes into every assetId, both 0 until it gets real ones */
+    /** the 2 packs of giga index ranges the factory bakes into every assetId, see WRAPPER_FACTORY_GIGA_RANGES */
     let range: readonly [bigint, bigint];
 
     before(async () => {
@@ -94,7 +94,7 @@ describe("Warptoad contracts", async function () {
                 /UnknownChain/,
             );
             await assert.rejects(
-                viem.deployContract("WrapperFactory", [SYMBOL_PREFIX, NAME_PREFIX, d.warptoad.address, production.address]),
+                viem.deployContract("WrapperFactory", [SYMBOL_PREFIX, NAME_PREFIX, d.warptoad.address, production.address, ...packGigaRanges(WRAPPER_FACTORY_GIGA_RANGES)]),
                 /UnknownChain/,
             );
         });

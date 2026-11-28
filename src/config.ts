@@ -76,6 +76,18 @@ export const GIGA_INDEX = {
   },
 } as const satisfies Record<string, Partial<Record<SupportedChainId, number>>>
 
+/**
+ * The giga indexes the pre-deployed WrapperFactory trusts notes from: every chain in GIGA_INDEX, 0 to 5. `first` and
+ * `last` are included. At most 6 ranges, pack them with `packGigaRanges` in hashing.ts for the constructor.
+ *
+ * Deliberately written out and not derived from GIGA_INDEX: the ranges are a constructor arg of the factory, so they
+ * are in its CREATE2 address and in every assetId of its wrappers. Appending a chain to GIGA_INDEX must never change
+ * them by accident. Another set of ranges is another factory, with its own pot of underlying tokens.
+ *
+ * Mainnet and sepolia reuse the same indexes, so this one set gives the factory the same init code on every chain.
+ */
+export const WRAPPER_FACTORY_GIGA_RANGES: { first: bigint; last: bigint }[] = [{ first: 0n, last: 5n }]
+
 export type ChainConfigArgs = readonly [
   chainIds: bigint[],
   infos: { gigaIndex: bigint; chainSymbol: string; chainName: string }[],

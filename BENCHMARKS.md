@@ -10,7 +10,7 @@ solc 0.8.28+commit.7893614a, evm cancun, Warptoad optimizer on, 200 runs
 | contract | runtime | of EIP-170 | initcode | of EIP-3860 | optimizer |
 | --- | ---: | ---: | ---: | ---: | --- |
 | WarptoadVerifier | 16,524 | 67.2% | 16,552 | 33.7% | on, 200 runs |
-| WrapperFactory | 10,437 | 42.5% | 11,811 | 24.0% | on, 200 runs |
+| WrapperFactory | 10,437 | 42.5% | 11,839 | 24.1% | on, 200 runs |
 | Warptoad | 10,021 | 40.8% | 10,801 | 22.0% | on, 200 runs |
 | WrapperERC20 | 2,367 | 9.6% | 3,228 | 6.6% | on, 200 runs |
 | ChainConfig | 1,282 | 5.2% | 2,817 | 5.7% | on, 200 runs |
@@ -35,13 +35,13 @@ Hardhat chain, every tx the bench sent. The private txs are also in the machine 
 
 | tx | gas |
 | --- | ---: |
-| transactPrivate: transfer | 1,628,214 |
-| transactPrivate: unshield | 1,615,533 |
-| transactPrivate: swaptoad fill | 1,619,819 |
+| transactPrivate: transfer | 1,628,346 |
+| transactPrivate: unshield | 1,615,785 |
+| transactPrivate: swaptoad fill | 1,619,747 |
 | deploy Warptoad | 2,330,473 |
 | deploy WarptoadVerifier | 3,625,061 |
-| deploy WrapperFactory | 2,455,782 |
-| shield (with an encrypted note) | 242,460 |
+| deploy WrapperFactory | 2,456,637 |
+| shield (with an encrypted note) | 242,424 |
 | unwrap | 75,450 |
 | wrap, first time (deploys the wrapper) | 862,848 |
 
@@ -51,12 +51,12 @@ Hardhat chain, every tx the bench sent. The private txs are also in the machine 
 ### AMD Ryzen 7 5800H with Radeon Graphics · 16 threads · 14.5 GiB RAM · 4.0 GiB swap
 
 linux 7.0.0-43-generic, vk `1deec383cf54af24`, Warptoad optimizer on, 200 runs. Median of 3 run(s),
-peak memory is the max. Every slot carries a message. bb.js WASM startup (compile + CRS) takes another 0.64 s, not in its column.
+peak memory is the max. Every slot carries a message. bb.js WASM startup (compile + CRS) takes another 0.67 s, not in its column.
 verify gas is `WarptoadVerifier.verify` sent as a tx of its own, so with the 21k base and the proof's calldata
 
 | tx | witness gen | witness (gz) | bb prove native | peak mem | bb.js prove wasm | peak mem | tx gas | verify gas |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| transfer | 0.40 s | 1,880 KiB (371 KiB) | 0.98 s | 202 MiB | 3.05 s | 748 MiB | 1,628,214 | 910,912 |
-| unshield | 0.43 s | 1,880 KiB (371 KiB) | 1.06 s | 204 MiB | 3.13 s | 767 MiB | 1,615,533 | 912,030 |
-| swaptoad fill | 0.46 s | 1,880 KiB (503 KiB) | 1.10 s | 202 MiB | 3.19 s | 768 MiB | 1,619,819 | 911,213 |
+| transfer | 0.44 s | 1,880 KiB (371 KiB) | 1.10 s | 204 MiB | 3.21 s | 767 MiB | 1,628,346 | 911,008 |
+| unshield | 0.43 s | 1,880 KiB (371 KiB) | 1.10 s | 204 MiB | 3.34 s | 765 MiB | 1,615,785 | 912,283 |
+| swaptoad fill | 0.46 s | 1,880 KiB (503 KiB) | 1.09 s | 202 MiB | 3.12 s | 767 MiB | 1,619,747 | 911,153 |
 <!-- /machine -->

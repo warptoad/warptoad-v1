@@ -8,8 +8,9 @@
 import type { network } from "hardhat";
 import { parseEther, type Address, type Hex } from "viem";
 import { deployCreate2, type Create2Artifact, deployCreate2Factory } from "@warptoad/skinny-fat-imt-js/create2";
-import { chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX } from "../src/config.js";
+import { chainConfigArgs, NAME_PREFIX, SYMBOL_PREFIX, WRAPPER_FACTORY_GIGA_RANGES } from "../src/config.js";
 import { MAX_SENDS, MAX_SPENDS } from "../src/constants.js";
+import { packGigaRanges } from "../src/hashing.js";
 import type { WarptoadContract, WrapperERC20Contract, WrapperFactoryContract } from "../src/types.js";
 import skinnyIMTArtifact from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/SkinnyIMTPoseidon2WriteStorage" with { type: "json" };
 import IMTSalts from "@warptoad/skinny-fat-imt-js/create2/evm-artifacts/create2-salts.json" with { type: "json" };
@@ -65,6 +66,8 @@ export async function deployWarptoad(viem: Viem, infra: Infra) {
         NAME_PREFIX,
         warptoad.address,
         chainConfig.address,
+        // the giga indexes its wrappers trust, the local chain's 0 is in there
+        ...packGigaRanges(WRAPPER_FACTORY_GIGA_RANGES),
     ]);
     const gigaIndex = BigInt(await warptoad.read.gigaIndex());
     return { chainConfig, verifier, warptoad, factory, gigaIndex };
