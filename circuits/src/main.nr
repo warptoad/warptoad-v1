@@ -268,6 +268,7 @@ fn main(
         );
     }
     join_split(pub_in, priv_in, circ_comp_in);
+    // @WARNING swaptoad asserts payment by checking new_commit hashes to match the trade, if another component does that and use the same slot, that could become theft or infinite mint
     swaptoad(pub_in, priv_in, circ_comp_in);
     // --------------- ------------------ ----------------
     // @WARNING CONTAINS UNCONSTRAINT CODE
@@ -316,6 +317,7 @@ fn main(
         if (i < priv_in.real_new_commits) {
             assert(
                 pub_in.new_commit_hashes[i]
+                // to constrain inserted commits to what check_accounting checked
                     == hash_commit(
                         new_commit.pre_commit_hash,
                         new_commit.asset_id,

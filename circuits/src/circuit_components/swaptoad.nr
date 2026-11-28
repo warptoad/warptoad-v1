@@ -1,7 +1,7 @@
 use crate::lib::constants::MAX_TOAD_SWAPS;
 use crate::lib::{
     constants::{
-        NON_CIRCUIT_COMP_AUTH_INPUTS, SWAP_TOAD_MISC_AUTH_INPUTS, SWAP_TOAD_SELECTOR,
+        NON_CIRCUIT_COMP_AUTH_INPUTS, SWAP_TOAD_SELECTOR,
         SWAPTOAD_MAX_SPENDS,
     },
     hashing::hash_nullifier,
@@ -16,7 +16,10 @@ use crate::types::private_inputs::AuthInputs;
 use crate::types::private_inputs::PrivInputs;
 use crate::types::public_inputs::PubInputs;
 use crate::types::public_inputs::PubRootsAndIndexes;
-use crate::lib::constants::MAX_SENDS;
+
+// To leave room so taker can unshield 1 commit to pay the fee. And besides 1 commit is always made by taker, unkown ahead of time by maker
+// not used for spend slots since: some swaps are used as a gifting mechanism, so spend should be able to start at 0
+global SWAPTOAD_FIRST_MAKER_NEW_COMMIT_SLOT: u32 = 1;
 
 //--------------offsets/constants-------------------
 pub struct SwapToadStorageOffsets {
@@ -42,7 +45,7 @@ struct SwapToadOrderOffsets {
 }
 
 global SWAPTOAD_ORDER_OFFSETS: SwapToadOrderOffsets = SwapToadOrderOffsets {
-    spend_commits: NON_CIRCUIT_COMP_AUTH_INPUTS ,
+    spend_commits: NON_CIRCUIT_COMP_AUTH_INPUTS,
     new_commits: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SPENDS,
     message_hashes: NON_CIRCUIT_COMP_AUTH_INPUTS + SWAPTOAD_MAX_SPENDS + SWAPTOAD_MAX_SENDS,
     expiry: NON_CIRCUIT_COMP_AUTH_INPUTS
@@ -199,8 +202,16 @@ pub fn swaptoad<let DEPTH: u32, let SPENDS: u32, let SENDS: u32, let AUTH_HASH_S
     priv_in: PrivInputs<DEPTH, SPENDS, SENDS, AUTH_HASH_SIZE>,
     circ_in: CircuitCompInputs<SPENDS>,
 ) {
+    // this function verifies more then 1 swaptoad trade
+    // in essence the maker signs:
+    // "commit_hashes I authorize to spend" (what he sells)
+    // and "commit_hashes I need to be created in return" (his payment (+ potential change))
+    // then the gap in the accounting can be spend by taker anyway they like for example.
+    // So 2 trades should never read the same hash at the same slot
+    // on new commits, that means filling 2 trades with 1 payment, theft
+    // on spend commits, that means missing one spend, unfillable trade
+    let mut next_new_curr: u32 = SWAPTOAD_FIRST_MAKER_NEW_COMMIT_SLOT;
     let mut next_spend_curr: u32 = 0;
-    let mut next_new_curr: u32 = 0;
     for i in 0..MAX_TOAD_SWAPS {
         let auth: AuthInputs<AUTH_HASH_SIZE> = priv_in.auths[i];
         if (circ_in.auth_selectors[i] == SWAP_TOAD_SELECTOR) {

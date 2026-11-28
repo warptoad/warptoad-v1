@@ -269,9 +269,10 @@ export function swapToadStorageOf(note: Note): { orderPubKey: PubKey; authExpiry
 /**
  * what a maker signs, see `SWAPTOAD_ORDER_OFFSETS` in circuits/src/circuit_components/swaptoad.nr: the swaptoad selector, the hashes of
  * their notes that pay, of the notes they want made, a message hash per new note, and when the order expires.
- * The notes of an order sit in the slots in the order it names them: the first order a proof fills starts at slot 0, a
- * second one right after the first. Message hash i goes with new note i. A shorter list is padded with 0, and a 0
- * entry takes no slot
+ * The notes of an order sit in the slots in the order it names them, a second order right after the first. Spent
+ * notes start at spend slot 0. New notes start at new slot 1: slot 0 is the taker's, for what they take from the
+ * trade or for the unshield that pays the fee. Message hash i goes with new note i. A shorter list is padded with 0,
+ * and a 0 entry takes no slot
  */
 export function swapToadOrder({ newCommitHashes, spendCommitHashes, messageHashes, expiry }: {
     newCommitHashes: bigint[];

@@ -326,18 +326,19 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
     const bobChange = swapToadNote(w, bob, { assetId: dai.id, amount: bobDai.note.amount - payment.amount, authExpiry }, 5040);
     const bobUsdc = swapToadNote(w, bob, { assetId: usdc.id, amount: offered.note.amount - change.amount, authExpiry }, 5050);
     // the proof has room for 6 new notes, the last 2 stay fake
+    // new slot 0 is the taker's, alice's notes come right after it
     const recipientHashes = [
+        hashNote(bobUsdc.note),
         hashCommitment(change),
         hashCommitment(payment),
         hashNote(bobChange.note),
-        hashNote(bobUsdc.note),
         hashFakeCommitment({ nonce: nonce(5062) }),
         hashFakeCommitment({ nonce: nonce(5063) }),
     ] as SendsFields;
     const messages = [
+        await encryptNote(bobUsdc.note, viewKeyOf(bob).publicKey),
         ...aliceMessages,
         await encryptNote(bobChange.note, viewKeyOf(bob).publicKey),
-        await encryptNote(bobUsdc.note, viewKeyOf(bob).publicKey),
         await fakeMessage(nonce(5062)),
         await fakeMessage(nonce(5063)),
     ];
@@ -366,10 +367,10 @@ async function swapToadFill(name: string, usdc: TokenSide, dai: TokenSide) {
             },
             priv_in: {
                 new_commits: [
+                    recipientInput(bobUsdc.note),
                     sealedRecipientInput(change),
                     sealedRecipientInput(payment),
                     recipientInput(bobChange.note),
-                    recipientInput(bobUsdc.note),
                     recipientInput(fakeNote(nonce(5062))),
                     recipientInput(fakeNote(nonce(5063))),
                 ],

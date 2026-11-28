@@ -2,26 +2,23 @@
  * Two swaptoad orders filled in one proof and one tx, all on one chain. The fee abstraction case: tony has DAI and no
  * ETH for gas, so he buys the gas money in the same tx as the trade he came for, and a relayer sends it
  *
- *   1. tony wraps 150 DAI and shields it as a 100 and a 50 note. mark shields 99 USDC into a swaptoad note, maria
- *      0.0005 ETH into one
+ *   1. tony wraps 150 DAI and shields it. mark shields 99 USDC into a swaptoad note, maria 0.0005 ETH into one
  *   2. mark signs an order: his 99 USDC for 99 DAI. maria signs one: her 0.0005 ETH for 1 DAI. Neither knows about the
- *      other, or where in a tx their order ends up. tony fills both with his 100 DAI note in one proof. He keeps the
- *      99 USDC, the 0.0005 ETH is unshielded to ronnie the relayer, who sends the tx
- *   3. mark and maria unshield the DAI tony made for them, tony his 99 USDC and the 50 DAI he never touched
+ *      other, or where in a tx their order ends up. tony fills both with his DAI note in one proof: 100 of it pays
+ *      the makers, 50 comes back as change. He keeps the 99 USDC, the 0.0005 ETH is unshielded to ronnie the
+ *      relayer, who sends the tx
+ *   3. mark and maria unshield the DAI tony made for them, tony his 99 USDC and his 50 DAI of change
  *
  * The slots of the fill, see step 2:
  *
- *   spend   | mark's 99 USDC | maria's 0.0005 ETH | tony's 100 DAI | fake           |
+ *   spend   | mark's 99 USDC | maria's 0.0005 ETH | tony's 150 DAI | fake           |
  *             order 0          order 1              join_split
- *   new     | ETH to ronnie  | mark's 99 DAI      | maria's 1 DAI  | tony's 99 USDC | fake | fake |
+ *   new     | ETH to ronnie  | mark's 99 DAI      | maria's 1 DAI  | tony's 99 USDC | tony's 50 DAI | fake |
  *             unshield         order 0              order 1
  *
- * An order uses as many slots in a row as it has notes, the first order starts at the first slot and the next one
- * right after it. Unshields have to come first, that is the contract's rule, so the new notes of the orders start
- * after them.
- *
- * Nobody gets change here: tony's 150 DAI are two notes and the makers sell their notes whole. That is from when a
- * proof had 4 new notes. It has 6 now, so tony's 50 DAI of change would fit in one of the fake slots.
+ * An order uses as many slots in a row as it has notes, a second order right after the first. Spent notes start at
+ * spend slot 0. New notes start at new slot 1: slot 0 is the taker's, and here it is the unshield that pays the
+ * relayer, which the contract wants in the first slot. The makers sell their notes whole, so only tony gets change.
  *
  * ETH is a mock WETH here, the factory wraps erc20s. Hardhat only, it needs more accounts than the live config has.
  * Needs `pnpm noir` first. The single order version is ClaudesLilSwapToadFill.test.ts
@@ -102,9 +99,9 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
     let usdc: TokenSide;
     let weth: TokenSide;
 
-    // tony's 150 DAI: the note he trades with and the one he keeps
+    // tony's 150 DAI, and the 50 the fill gives him back
     let tonyDai: Note;
-    let tonyRest: Note;
+    let tonyChange: Note;
     // the makers' swaptoad notes, each with an owner, an order key and a nullifier secret of its own, see `swapToadNote`
     let markUsdc: SwapToadNote;
     let mariaEth: SwapToadNote;
@@ -150,20 +147,18 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         await w.close();
     });
 
-    it("1. tony shields 150 DAI as 100 and 50, mark 99 USDC and maria 0.0005 ETH into swaptoad notes", async () => {
+    it("1. tony shields 150 DAI, mark 99 USDC and maria 0.0005 ETH into swaptoad notes", async () => {
         // the makers' order keys work on their notes for a day
         const authExpiry = (await w.timeStamps()).proof_expire_time_stamp + 86400n;
-        tonyDai = { ownerHash: tony.ownerHash, sharedNonce: nonce(1001), assetId: dai.id, amount: DAI("100") };
-        tonyRest = { ownerHash: tony.ownerHash, sharedNonce: nonce(1002), assetId: dai.id, amount: DAI("50") };
+        tonyDai = { ownerHash: tony.ownerHash, sharedNonce: nonce(1001), assetId: dai.id, amount: DAI("150") };
         markUsdc = swapToadNote(w, mark, { assetId: usdc.id, amount: USDC("99"), authExpiry }, 1010);
         mariaEth = swapToadNote(w, maria, { assetId: weth.id, amount: ETH("0.0005"), authExpiry }, 1020);
         await shieldNote(w, dai, tonyDai, tony.wallet);
-        await shieldNote(w, dai, tonyRest, tony.wallet);
         await shieldNote(w, usdc, markUsdc.note, mark.wallet);
         await shieldNote(w, weth, mariaEth.note, maria.wallet);
 
         assert.equal(await dai.wrapper.read.balanceOf([tony.wallet.account.address]), 0n, "all of it is shielded");
-        assert.deepEqual((await w.tree()).leaves.slice(-4), [hashNote(tonyDai), hashNote(tonyRest), hashNote(markUsdc.note), hashNote(mariaEth.note)]);
+        assert.deepEqual((await w.tree()).leaves.slice(-3), [hashNote(tonyDai), hashNote(markUsdc.note), hashNote(mariaEth.note)]);
     });
 
     it("2. tony fills mark's and maria's orders in one proof, ronnie relays it and gets the ETH", async () => {
@@ -185,22 +180,23 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         const { proof: markProof, edgeIndex } = merkleProofInput(localTree, hashNote(fromMark.offered));
         const { proof: mariaProof } = merkleProofInput(localTree, hashNote(fromMaria.offered));
         const { proof: daiProof } = merkleProofInput(localTree, hashNote(tonyDai));
-        // he pays both with one note and there is no slot left for change, so the prices have to add up to it
-        assert.equal(fromMark.payment.amount + fromMaria.payment.amount, tonyDai.amount);
+        // he pays both makers with one note, what is left of it comes back as change
+        tonyChange = { ownerHash: tony.ownerHash, sharedNonce: nonce(2005), assetId: dai.id, amount: tonyDai.amount - fromMark.payment.amount - fromMaria.payment.amount };
+        assert.equal(tonyChange.amount, DAI("50"));
         // what he gets: mark's USDC as a note of his own, maria's ETH goes straight out to ronnie. An unshield is a
         // recipient note too, whatever is in its pre commitment hash, it never gets inserted
         tonyUsdc = { ownerHash: tony.ownerHash, sharedNonce: nonce(2001), assetId: usdc.id, amount: fromMark.offered.amount };
         const gasMoney: Note = { ownerHash: BigInt(ronnieAddress), sharedNonce: 0n, assetId: weth.id, amount: fromMaria.offered.amount };
 
-        // new slots: the unshield has to be first. Then mark's note, his is the first order, then maria's, then tony's own.
-        // The last two stay fake
+        // new slots: slot 0 is tony's, he uses it for the unshield, which has to be first. Then mark's note, his is the
+        // first order, then maria's, then the rest of tony's own. The last one stays fake
         const recipientHashes = [
             hashNote(gasMoney),
             hashCommitment(fromMark.payment),
             hashCommitment(fromMaria.payment),
             hashNote(tonyUsdc),
+            hashNote(tonyChange),
             hashFakeCommitment({ nonce: nonce(2003) }),
-            hashFakeCommitment({ nonce: nonce(2004) }),
         ] as SendsFields;
         // each maker's message goes in the slot of the note it is for, the others are tony's to fill
         const messages: Hex[] = ["0x01", fromMark.message, fromMaria.message, "0x04", "0x05", "0x06"];
@@ -237,10 +233,10 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
                     sealedRecipientInput(fromMark.payment),
                     sealedRecipientInput(fromMaria.payment),
                     recipientInput(tonyUsdc),
+                    recipientInput(tonyChange),
                     recipientInput(fakeNote(nonce(2003))),
-                    recipientInput(fakeNote(nonce(2004))),
                 ],
-                real_new_commits: 4,
+                real_new_commits: 5,
                 spend_commits: [
                     spendInput(fromMark.offered, fromMark.offeredOwnerKeysHash, usdc.asset, markProof, edgeIndex, gigaIndex),
                     spendInput(fromMaria.offered, fromMaria.offeredOwnerKeysHash, weth.asset, mariaProof, edgeIndex, gigaIndex),
@@ -271,7 +267,7 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[0]]) > 0n, true, "mark's USDC note is spent");
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[1]]) > 0n, true, "maria's ETH note is spent");
         assert.equal(await w.warptoad.read.nullifiers([nullifiers[2]]) > 0n, true, "tony's DAI note is spent");
-        // the unshield stays out of the tree, the three notes and the two fakes go in
+        // the unshield stays out of the tree, the four notes and the fake go in
         assert.deepEqual((await w.tree()).leaves.slice(-5), recipientHashes.slice(1));
         // neither order can be filled twice
         await assert.rejects(w.warptoad.write.transactPrivate([tx], { account: ronnieWallet.account }), /NullifierAlreadySpent/);
@@ -281,15 +277,15 @@ describe("ClaudesLilTwoSwapsOneProof", async function () {
         assert.equal(await weth.token.read.balanceOf([ronnieAddress]), ETH("0.0005"));
     });
 
-    it("3. mark and maria unshield their DAI, tony his 99 USDC and the 50 DAI he kept", async () => {
+    it("3. mark and maria unshield their DAI, tony his 99 USDC and his 50 DAI of change", async () => {
         // the makers' notes were built by tony, so this is the proof they came out spendable
         await unshieldAndUnwrap(w, dai, markPayment.note, markPayment.owner, 3000);
         await unshieldAndUnwrap(w, dai, mariaPayment.note, mariaPayment.owner, 4000);
         await unshieldAndUnwrap(w, usdc, tonyUsdc, tony, 5000);
-        await unshieldAndUnwrap(w, dai, tonyRest, tony, 6000);
+        await unshieldAndUnwrap(w, dai, tonyChange, tony, 6000);
         assert.equal(await dai.token.read.balanceOf([mark.wallet.account.address]), DAI("99"));
         assert.equal(await dai.token.read.balanceOf([maria.wallet.account.address]), DAI("1"));
         assert.equal(await usdc.token.read.balanceOf([tony.wallet.account.address]), USDC("99"));
-        assert.equal(await dai.token.read.balanceOf([tony.wallet.account.address]), DAI("50"), "150 - 100");
+        assert.equal(await dai.token.read.balanceOf([tony.wallet.account.address]), DAI("50"), "150 - 99 - 1");
     });
 });

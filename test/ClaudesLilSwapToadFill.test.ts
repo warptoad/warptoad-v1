@@ -115,12 +115,12 @@ describe("ClaudesLilSwapToadFill", async function () {
         const aliceChange = swapToadNote(w, alice, { assetId: usdc.id, amount: offered.note.amount - listingAmount, authExpiry }, 1030);
         // the order has no amounts or prices in it: alice signs the hashes of her two new notes and of the note that
         // pays for them, whatever is left of that note is the taker's. All or nothing, the order must outlive the proof.
-        // Every new note comes with the hash of the message it is announced in, so alice also decides what messages[0]
-        // and [1] say. She would encrypt aliceChange and alicePayment to herself there, these tests leave them empty
+        // Every new note comes with the hash of the message it is announced in, so alice also decides what the messages
+        // of her two notes say. She would encrypt aliceChange and alicePayment to herself there, these tests leave them empty
         const order = swapToadOrder({
             newCommitHashes: [hashNote(aliceChange.note), hashNote(alicePayment.note)],
             spendCommitHashes: [hashNote(offered.note)],
-            messageHashes: [MESSAGE_HASHES[0], MESSAGE_HASHES[1]],
+            messageHashes: [MESSAGE_HASHES[1], MESSAGE_HASHES[2]],
             expiry: ts.proof_expire_time_stamp + 3600n,
         });
         const orderSig = signMessage(offered.orderKey, hashCircuitComponentAuthSig({ authSigInputs: order }));
@@ -146,13 +146,14 @@ describe("ClaudesLilSwapToadFill", async function () {
         // he pays what her payment note asks for, and keeps what her change note leaves of the offered one
         const bobChange = swapToadNote(w, bob, { assetId: dai.id, amount: bobDai.note.amount - fromAlice.payment.amount, authExpiry }, 2010);
         bobUsdc = swapToadNote(w, bob, { assetId: usdc.id, amount: fromAlice.offered.amount - fromAlice.change.amount, authExpiry }, 2020);
-        // alice's new notes and her offered note sit in the slots her order names them in, the rest is bob's.
-        // The proof has room for 6 new notes, the last 2 stay fake
+        // new slot 0 is the taker's: what bob takes from the trade. Alice's new notes come right after it, in the order
+        // her order names them, then the rest of bob's. The proof has room for 6 new notes, the last 2 stay fake.
+        // Spend slots have no such gap, her offered note is in spend slot 0
         const recipientHashes = [
+            hashNote(bobUsdc.note),
             hashCommitment(fromAlice.change),
             hashCommitment(fromAlice.payment),
             hashNote(bobChange.note),
-            hashNote(bobUsdc.note),
             hashFakeCommitment({ nonce: nonce(2005) }),
             hashFakeCommitment({ nonce: nonce(2006) }),
         ] as SendsFields;
@@ -182,10 +183,10 @@ describe("ClaudesLilSwapToadFill", async function () {
             },
             priv_in: {
                 new_commits: [
+                    recipientInput(bobUsdc.note),
                     sealedRecipientInput(fromAlice.change),
                     sealedRecipientInput(fromAlice.payment),
                     recipientInput(bobChange.note),
-                    recipientInput(bobUsdc.note),
                     recipientInput(fakeNote(nonce(2005))),
                     recipientInput(fakeNote(nonce(2006))),
                 ],
