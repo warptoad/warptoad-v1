@@ -31,19 +31,20 @@ bb.js 5.0.0-nightly.20260525, noir_js 1.0.0-beta.22
 
 ## Gas
 
-Hardhat chain, every tx the bench sent. The private txs are also in the machine tables, next to their proofs
+Hardhat chain, every tx the bench sent. Every slot of a private tx carries a message. verify gas is
+`WarptoadVerifier.verify` with that tx's proof, sent as a tx of its own, so with the 21k base and the proof's calldata
 
-| tx | gas |
-| --- | ---: |
-| transactPrivate: transfer | 1,628,346 |
-| transactPrivate: unshield | 1,615,785 |
-| transactPrivate: swaptoad fill | 1,619,747 |
-| deploy Warptoad | 2,330,473 |
-| deploy WarptoadVerifier | 3,625,061 |
-| deploy WrapperFactory | 2,456,637 |
-| shield (with an encrypted note) | 242,424 |
-| unwrap | 75,450 |
-| wrap, first time (deploys the wrapper) | 862,848 |
+| tx | gas | verify gas |
+| --- | ---: | ---: |
+| transactPrivate: transfer | 1,628,370 | 911,020 |
+| transactPrivate: unshield | 1,615,737 | 912,211 |
+| transactPrivate: swaptoad fill | 1,619,783 | 911,213 |
+| deploy Warptoad | 2,330,473 |  |
+| deploy WarptoadVerifier | 3,625,061 |  |
+| deploy WrapperFactory | 2,456,637 |  |
+| shield (with an encrypted note) | 242,424 |  |
+| unwrap | 75,450 |  |
+| wrap, first time (deploys the wrapper) | 862,848 |  |
 
 ## Machines
 
@@ -51,12 +52,25 @@ Hardhat chain, every tx the bench sent. The private txs are also in the machine 
 ### AMD Ryzen 7 5800H with Radeon Graphics · 16 threads · 14.5 GiB RAM · 4.0 GiB swap
 
 linux 7.0.0-43-generic, vk `1deec383cf54af24`, Warptoad optimizer on, 200 runs. Median of 3 run(s),
-peak memory is the max. Every slot carries a message. bb.js WASM startup (compile + CRS) takes another 0.67 s, not in its column.
-verify gas is `WarptoadVerifier.verify` sent as a tx of its own, so with the 21k base and the proof's calldata
+peak memory is the max.
 
-| tx | witness gen | witness (gz) | bb prove native | peak mem | bb.js prove wasm | peak mem | tx gas | verify gas |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| transfer | 0.44 s | 1,880 KiB (371 KiB) | 1.10 s | 204 MiB | 3.21 s | 767 MiB | 1,628,346 | 911,008 |
-| unshield | 0.43 s | 1,880 KiB (371 KiB) | 1.10 s | 204 MiB | 3.34 s | 765 MiB | 1,615,785 | 912,283 |
-| swaptoad fill | 0.46 s | 1,880 KiB (503 KiB) | 1.09 s | 202 MiB | 3.12 s | 767 MiB | 1,619,747 | 911,153 |
+#### native bb
+
+`bb prove` from the CLI, with starting bb and loading the CRS
+
+| tx | witness (gz) | prove | peak mem |
+| --- | ---: | ---: | ---: |
+| transfer | 1,880 KiB (371 KiB) | 0.91 s | 204 MiB |
+| unshield | 1,880 KiB (371 KiB) | 0.92 s | 204 MiB |
+| swaptoad fill | 1,880 KiB (504 KiB) | 0.99 s | 202 MiB |
+
+#### bb.js
+
+WASM, what a browser wallet runs. Witness gen is noir_js. Startup (wasm compile + CRS) takes another 0.61 s, not in prove.
+
+| tx | witness gen | prove | peak mem |
+| --- | ---: | ---: | ---: |
+| transfer | 0.41 s | 2.63 s | 770 MiB |
+| unshield | 0.37 s | 2.75 s | 771 MiB |
+| swaptoad fill | 0.42 s | 2.94 s | 769 MiB |
 <!-- /machine -->

@@ -565,9 +565,17 @@ ${n(gatesLeft)} gates more till ~2x longer proof time.
 
 ## Gas
 
-Hardhat chain, every tx the bench sent. The private txs are also in the machine tables, next to their proofs
+Hardhat chain, every tx the bench sent. Every slot of a private tx carries a message. verify gas is
+\`WarptoadVerifier.verify\` with that tx's proof, sent as a tx of its own, so with the 21k base and the proof's calldata
 
-${table(["tx", "gas"], ["---", "---:"], otherGas.map((g) => [g.name, n(g.gas)]))}
+${table(
+    ["tx", "gas", "verify gas"],
+    ["---", "---:", "---:"],
+    otherGas.map((g) => {
+        const row = rows.find((r) => `transactPrivate: ${r.name}` === g.name);
+        return [g.name, n(g.gas), row ? n(row.verifyGas) : ""];
+    }),
+)}
 
 ## Machines
 `;
@@ -576,23 +584,26 @@ const section = `<!-- machine: ${machine} -->
 ### ${machine}
 
 ${process.platform} ${release()}, vk \`${vkHash.slice(0, 16)}\`, Warptoad optimizer ${optimizerOf(warptoadBuild)}. Median of ${RUNS} run(s),
-peak memory is the max. Every slot carries a message.${WASM ? ` bb.js WASM startup (compile + CRS) takes another ${sec(median(rows.map((r) => r.wasm!.initMs)))}, not in its column.` : ""}
-verify gas is \`WarptoadVerifier.verify\` sent as a tx of its own, so with the 21k base and the proof's calldata
+peak memory is the max.
+
+#### native bb
+
+\`bb prove\` from the CLI, with starting bb and loading the CRS
 
 ${table(
-    ["tx", "witness gen", "witness (gz)", "bb prove native", "peak mem", "bb.js prove wasm", "peak mem", "tx gas", "verify gas"],
-    ["---", "---:", "---:", "---:", "---:", "---:", "---:", "---:", "---:"],
-    rows.map((r) => [
-        r.name,
-        sec(r.witnessMs),
-        `${kib(r.witnessBytes)} (${kib(r.witnessGzBytes)})`,
-        sec(r.native.ms),
-        mib(r.native.peakKB),
-        r.wasm ? sec(r.wasm.ms) : "skipped",
-        r.wasm ? mib(r.wasm.peakKB) : "skipped",
-        n(r.txGas),
-        n(r.verifyGas),
-    ]),
+    ["tx", "witness (gz)", "prove", "peak mem"],
+    ["---", "---:", "---:", "---:"],
+    rows.map((r) => [r.name, `${kib(r.witnessBytes)} (${kib(r.witnessGzBytes)})`, sec(r.native.ms), mib(r.native.peakKB)]),
+)}
+
+#### bb.js
+
+WASM, what a browser wallet runs. Witness gen is noir_js.${WASM ? ` Startup (wasm compile + CRS) takes another ${sec(median(rows.map((r) => r.wasm!.initMs)))}, not in prove.` : ""}
+
+${table(
+    ["tx", "witness gen", "prove", "peak mem"],
+    ["---", "---:", "---:", "---:"],
+    rows.map((r) => [r.name, sec(r.witnessMs), r.wasm ? sec(r.wasm.ms) : "skipped", r.wasm ? mib(r.wasm.peakKB) : "skipped"]),
 )}
 <!-- /machine -->`;
 
