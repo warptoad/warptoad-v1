@@ -83,6 +83,8 @@ struct ShieldedTx {
     uint256[] recipientCommitmentsHashes; // fakes included, inserted in the tree except unshielding slots
     // one encrypted note per recipient slot, fakes and unshields included so every slot looks the same. See src/messages.ts
     // the hash of each one is a public input of the proof (`message_hashes`), so a relayer can't swap them
+    // can be longer than MAX_SENDS: the extra ones are emitted with commitment 0 and are only bound through
+    // `public_hash`, which the spender signs
     bytes[] messages;
     bytes proof; // of circuits/src/main.nr
 }
@@ -330,7 +332,7 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
     function transactPrivate(ShieldedTx calldata _tx) external nonReentrant {
         _spendNullifiers(_tx.nullifiers);
         _checkRootsAndTimeStamps(_tx.roots, _tx.timeStamps);
-        // also checks nullifiers is MAX_SPENDS long and every other array MAX_SENDS, messages included
+        // also checks nullifiers is MAX_SPENDS long and every other array MAX_SENDS. messages can be longer
         bytes32[] memory publicInputs = formatPublicInputs(
             _tx.roots,
             _tx.timeStamps,
@@ -348,8 +350,12 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
             _tx.unshieldTargets,
             _tx.recipientCommitmentsHashes
         );
+        // messages past MAX_SENDS don't belong to a slot, they are emitted with commitment 0
         for (uint256 i = 0; i < _tx.messages.length; i++) {
-            emit Message(_tx.recipientCommitmentsHashes[i], _tx.messages[i]);
+            emit Message(
+                i < MAX_SENDS ? _tx.recipientCommitmentsHashes[i] : 0,
+                _tx.messages[i]
+            );
         }
     }
 
@@ -498,8 +504,10 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         uint256[] calldata _recipientCommitmentsHashes,
         uint256 _gigaIndex
     ) public view returns (bytes32[] memory publicInputs) {
-        // one message, unshielding commitment and recipient commitment per send. Nullifiers are the spends
-        if (_messages.length != MAX_SENDS)
+        // one unshielding commitment and recipient commitment per send. Nullifiers are the spends
+        // at least one message per send. More is fine: the circuit only has MAX_SENDS `message_hashes`, the extra
+        // ones are not public inputs but they are in `public_hash`, so the spender still signed them
+        if (_messages.length < MAX_SENDS)
             revert WrongCircuitSize(MAX_SENDS, _messages.length);
         if (_unshieldingCommitments.length != MAX_SENDS)
             revert WrongCircuitSize(MAX_SENDS, _unshieldingCommitments.length);
@@ -521,10 +529,12 @@ contract Warptoad is ERC1155Holder, ReentrancyGuard, SkinnyIMTReadableStorage {
         publicInputs[6] = bytes32(_timeStamps.historicTimeStamp);
 
         // a loop of its own: together with the offsets below the stack gets too deep
-        uint256[] memory messageHashes = new uint256[](MAX_SENDS);
-        for (uint256 i = 0; i < MAX_SENDS; i++) {
+        uint256[] memory messageHashes = new uint256[](_messages.length);
+        for (uint256 i = 0; i < _messages.length; i++) {
             messageHashes[i] = keccak31Byte(_messages[i]);
-            publicInputs[PUBLIC_INPUTS_HEAD + i] = bytes32(messageHashes[i]);
+            // only the first MAX_SENDS are public inputs, all of them go in public_hash below
+            if (i < MAX_SENDS)
+                publicInputs[PUBLIC_INPUTS_HEAD + i] = bytes32(messageHashes[i]);
         }
         // public_hash
         publicInputs[7] = bytes32(

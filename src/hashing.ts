@@ -136,7 +136,8 @@ export function hashPublic({
     recipientCommitmentHashes,
 }: {
     proofExpireTimeStamp: bigint;
-    messageHashes: SendsFields;
+    /** all of them, also the ones past MAX_SENDS that are not in the circuit's `message_hashes` */
+    messageHashes: bigint[];
     unshieldingCommitments: UnshieldingCommitmentInput[];
     nullifiers: SpendsFields;
     recipientCommitmentHashes: SendsFields;
